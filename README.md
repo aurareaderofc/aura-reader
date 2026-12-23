@@ -18,7 +18,7 @@ Custo pra começar: **zero** (planos grátis de GitHub, Netlify e Supabase).
 
 ### 1. Supabase (banco, login, arquivos)
 1. Cria conta em supabase.com e um projeto novo (região São Paulo se tiver).
-2. **SQL Editor** → cola todo o `supabase/schema.sql` → **Run**.
+2. **SQL Editor** → cola todo o `schema.sql` → **Run**.
 3. **Authentication → Providers → Email**: deixa ligado e com
    **Confirm email** ativado (é a confirmação de conta).
 4. **Authentication → URL Configuration**: coloca a URL do teu site no Netlify
@@ -28,6 +28,8 @@ Custo pra começar: **zero** (planos grátis de GitHub, Netlify e Supabase).
 
 ### 2. GitHub
 1. Cria um repositório novo (pode ser privado).
+> Estrutura achatada: todos os arquivos ficam na raiz do repositório, sem pastas. No build, as funções `.mjs` da raiz são copiadas para `netlify/functions/` automaticamente.
+
 2. Sobe todos os arquivos desta pasta (sem `node_modules`, sem `.env`).
 
 ### 3. Netlify
@@ -104,7 +106,7 @@ pagamento confirma (o app confere a cada 5 segundos na tela do Pix).
   ter capítulo faltando ou só em inglês. Nada de conteúdo pirata embutido.
 
 ## Prêmio do ranking (automático)
-A função `netlify/functions/ranking-prize.mjs` é agendada no próprio
+A função `ranking-prize.mjs` é agendada no próprio
 Netlify (`export const config = { schedule: '5 3 1 * *' }`): roda dia 1 de
 cada mês, conta os capítulos concluídos do mês anterior e entrega VIP
 30/15/7 dias ao top 3 que bateu a meta de 50 capítulos, registrando em

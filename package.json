@@ -1,1 +1,18 @@
-{"dependencies":{"@supabase/supabase-js":"^2.45.0","pdfjs-dist":"^4.7.0"},"devDependencies":{"vite":"^5.4.0"},"name":"aura-reader","private":true,"scripts":{"build":"vite build","dev":"vite","preview":"vite preview"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "pdfjs-dist": "^4.7.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  },
+  "name": "aura-reader",
+  "private": true,
+  "scripts": {
+    "build": "mkdir -p netlify/functions && cp _supa.mjs brevo-email.mjs mp-check-payment.mjs mp-create-payment.mjs ranking-prize.mjs netlify/functions/ && vite build",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
