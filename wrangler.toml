@@ -1,3 +1,4 @@
+name = "aurareaderofc"
 # Aura Reader no Cloudflare Pages (sem selo "Powered by").
 # O Netlify continua funcionando em paralelo com o mesmo repo.
 pages_build_output_dir = "dist"
