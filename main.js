@@ -87,8 +87,8 @@ function toast(text, ok = false) {
 window.toast = toast
 // Erro de banco em português amigável; técnico só no console.
 function dbErr(error, fallback = 'Não salvou agora. Tenta de novo em instantes.') {
-  console.warn('[AuraReader]', error?.code || '', error?.message || error)
-  const m = String(error?.message || error || '')
+  console.warn('[AuraReader]', error?.code || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44', error?.message || error)
+  const m = String(error?.message || error || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')
   if (/permission denied|row-level security|42501/i.test(m)) return 'O banco ainda não liberou essa ação. O dono precisa rodar a atualização do banco (schema) — tenta de novo depois.'
   if (/duplicate|unique/i.test(m)) return 'Isso já existe na tua conta.'
   if (/foreign key/i.test(m)) return 'Tua conta ainda não terminou de sincronizar. Sai e entra de novo.'
@@ -103,7 +103,7 @@ function auraModal({ title, body = '', input = null, okText = 'Entendi', cancelT
     wrap.innerHTML = `<div class="auraModal" role="dialog" aria-modal="true">
       <img class="auraModalLogo" src="/logo.webp" alt=""/>
       <h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
-      ${input ? `<input id="auraModalInput" type="${input.type || 'text'}" placeholder="${esc(input.placeholder || '')}" autocomplete="off"/>` : ''}
+      ${input ? `<input id="auraModalInput" type="${input.type || 'text'}" placeholder="${esc(input.placeholder || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}" autocomplete="off"/>` : ''}
       <div class="auraModalBtns">${cancelText ? `<button class="btn ghost" data-a="cancel">${esc(cancelText)}</button>` : ''}
       <button class="btn ${danger ? 'danger' : ''}" data-a="ok">${esc(okText)}</button></div></div>`
     document.body.appendChild(wrap)
@@ -134,10 +134,10 @@ function titleOf(m) {
 }
 function descOf(m) {
   const d = m.attributes?.description || {}
-  return d['pt-br'] || d.en || Object.values(d)[0] || ''
+  return d['pt-br'] || d.en || Object.values(d)[0] || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
 }
 function typeOf(m) {
-  const lang = m.attributes?.originalLanguage || ''
+  const lang = m.attributes?.originalLanguage || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
   if (lang === 'ko') return 'MANHWA'
   if (lang.startsWith('zh')) return 'MANHUA'
   return 'MANGÁ'
@@ -184,7 +184,7 @@ async function searchManga(q = '') {
 let tagCache = null
 async function genreTagId(nameEn) {
   if (!tagCache) { const j = await md('/manga/tag'); tagCache = j.data || [] }
-  return tagCache.find(t => t.attributes?.name?.en === nameEn)?.id || ''
+  return tagCache.find(t => t.attributes?.name?.en === nameEn)?.id || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
 }
 const LANG_PRIORITY = { 'pt-br': 0, en: 1, es: 2, 'es-la': 3 }
 const chapterCache = {}
@@ -206,7 +206,7 @@ async function feedAll(mangaId) {
   }
   return rows.filter(c => (c.attributes?.pages || 0) > 0 && !c.attributes?.externalUrl)
 }
-const normTitle = t => String(t || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
+const normTitle = t => String(t || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
 async function siblingIds(manga) {
   // Mesma obra em outra entrada da fonte (ex.: One Piece e a edição
   // colorida, que concentra os capítulos). Junta pra não faltar capítulo.
@@ -258,7 +258,7 @@ async function chapterPages(chapterId) {
 // ---------- Supabase helpers ----------
 function defaultProfile() {
   const base = (user?.email || 'leitor').split('@')[0].replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'leitor'
-  return { id: user?.id, email: user?.email || '', username: base, bio: 'ler sozinho nunca mais', avatar_url: '', banner_url: '', display_name: '', phone: '', frame: 'none', name_color: '', avatar_animated: false, is_admin: false, vip_until: null }
+  return { id: user?.id, email: user?.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44', username: base, bio: 'ler sozinho nunca mais', avatar_url: '', banner_url: '', display_name: '', phone: '', frame: 'none', name_color: '', avatar_animated: false, is_admin: false, vip_until: null }
 }
 let profileRowOk = false
 async function ensureProfileRow() {
@@ -275,7 +275,7 @@ async function ensureProfileRow() {
       .upsert({ id: user.id, email: user.email, username, gender }, { onConflict: 'id' })
       .select().maybeSingle()
     if (ins.data) { profileRowOk = true; return ins.data }
-    if (ins.error && !/duplicate|unique/i.test(ins.error.message || '')) {
+    if (ins.error && !/duplicate|unique/i.test(ins.error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')) {
       // e-mail já usado por outra linha antiga: tenta sem gender e com username único
       const retry = await supabase.from('profiles')
         .insert({ id: user.id, email: user.email, username: 'leitor' + Date.now().toString().slice(-6) })
@@ -323,10 +323,10 @@ async function updateProfile(fields) {
       if (!row) return new Error('Não deu pra criar teu perfil no banco. Ficou salvo neste aparelho.')
       continue
     }
-    const col = (error.message || '').match(/'([a-z_]+)' column/)?.[1]
-      || (error.message || '').match(/column "?([a-z_]+)"? of relation/)?.[1]
+    const col = (error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').match(/'([a-z_]+)' column/)?.[1]
+      || (error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').match(/column "?([a-z_]+)"? of relation/)?.[1]
     if (col && col in payload) { dropped.push(col); delete payload[col]; if (!Object.keys(payload).length) return new Error('Salvo no aparelho. No banco falta rodar o schema.sql novo (coluna ' + dropped.join(', ') + ').'); continue }
-    if (/duplicate|unique/i.test(error.message || '')) return new Error('Esse username já existe. Escolhe outro.')
+    if (/duplicate|unique/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')) return new Error('Esse username já existe. Escolhe outro.')
     return new Error(dbErr(error))
   }
   return null
@@ -485,7 +485,7 @@ const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>'
 }
-const icon = (n, size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`
+const icon = (n, size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'}</svg>`
 function adHtml() {
   if (isVip()) return ''
   return `<div class="ad"><b>AURA READER VIP</b><p class="muted">Sem anúncios, medalhas exclusivas e muito mais por R$ 9,90/mês.</p><button class="btn" onclick="go('vip')">Assinar VIP</button></div>`
@@ -529,7 +529,7 @@ async function render() {
   if (!user.email_confirmed_at) { renderOtp(user.email); return }
   const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings, customize: vCustomize, notifications: vNotifications, appearance: vAppearance, about: vAbout, support: vSupport, data: vData, publicProfile: vPublicProfile, group: vGroup }
   app.innerHTML = shell(auraLoad('Carregando', 'Um instante, leitor...'))
-  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
+  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
 }
 window.render = render
 window.logout = async () => { await supabase.auth.signOut(); user = null; profile = null; render() }
@@ -554,7 +554,7 @@ function renderAuth(tab = 'in') {
 }
 window.renderAuth = renderAuth
 const authErrorPt = m => {
-  m = String(m || '')
+  m = String(m || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')
   if (/invalid login credentials/i.test(m)) return 'E-mail ou senha errados. Confere e tenta de novo.'
   if (/email not confirmed/i.test(m)) return 'Confirma teu e-mail com o código de 6 dígitos.'
   if (/already registered|already been registered/i.test(m)) return 'Esse e-mail já tem conta. Toca em Entrar.'
@@ -572,7 +572,7 @@ window.authSubmit = async tab => {
     const birth = $('#birth')?.value
     if (!birth) { msg.innerHTML = '<span class="err">Coloca tua data de nascimento.</span>'; return }
     if (ageFrom(birth) < 15) { msg.innerHTML = '<span class="err">Idade mínima do Aura Reader: 15 anos.</span>'; return }
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { gender: $('#gender')?.value || '', birth_date: birth } } })
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { gender: $('#gender')?.value || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44', birth_date: birth } } })
     if (error) { msg.innerHTML = `<span class="err">${esc(authErrorPt(error.message))}</span>`; return }
     if (data.session?.user) { user = data.session.user; await loadProfile(); view = 'home'; render(); return }
     renderOtp(email)
@@ -612,12 +612,12 @@ window.otpInput = (el, i) => {
 window.otpKey = (e, i) => { if (e.key === 'Backspace' && !e.target.value && i > 0) $('#otp' + (i - 1))?.focus() }
 window.otpPaste = e => {
   e.preventDefault()
-  const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6)
+  const digits = (e.clipboardData.getData('text') || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').replace(/\D/g, '').slice(0, 6)
   digits.split('').forEach((d, i) => { const el = $('#otp' + i); if (el) el.value = d })
   if (digits.length === 6) verifyOtp()
 }
 window.verifyOtp = async () => {
-  const token = [0,1,2,3,4,5].map(i => $('#otp' + i)?.value || '').join('')
+  const token = [0,1,2,3,4,5].map(i => $('#otp' + i)?.value || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').join('')
   const msg = $('#msg')
   if (token.length < 6) { msg.innerHTML = '<span class="err">Digita os 6 dígitos do código.</span>'; return }
   msg.textContent = 'Confirmando...'
@@ -735,7 +735,7 @@ async function vSearch() {
     <span class="switch ${searchState.onlyPT ? 'on' : ''}"><i></i></span></button>
   ${adHtml()}${mangaGrid(searchState.list)}`
 }
-window.doSearch = async () => { searchState.q = $('#q')?.value.trim() || ''; searchState.list = null; view = 'search'; render() }
+window.doSearch = async () => { searchState.q = $('#q')?.value.trim() || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'; searchState.list = null; view = 'search'; render() }
 window.hotSearch = q => { searchState.q = q === 'Romance' ? '' : q; if (q === 'Romance') searchState.genre = 'Romance'; searchState.list = null; render() }
 window.setSearch = (k, v) => { searchState[k] = v; searchState.list = null; render() }
 window.togglePT = () => { searchState.onlyPT = !searchState.onlyPT; searchState.list = null; render() }
@@ -743,12 +743,12 @@ let chapterQuery = '', descOpen = false
 function chapterListHtml() {
   const q = chapterQuery.trim().toLowerCase()
   const list = chapters.map((c, i) => [c, i]).filter(([c]) => !q ||
-    String(c.attributes.chapter || '').includes(q) || (c.attributes.title || '').toLowerCase().includes(q))
+    String(c.attributes.chapter || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').includes(q) || (c.attributes.title || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase().includes(q))
   if (!list.length) return '<p class="muted">Nenhum capítulo encontrado nessa busca.</p>'
   return list.map(([c, i]) => { const done = completedChapters.has(c.id); const pct = chapterPct(c); return `<button class="chapter ${done ? 'chapterDone' : ''}" style="--pct:${pct}%" onclick="readChapter(${i})">
     <span class="chapterCheck">${done ? '✓' : ''}</span>
     <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter || i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done ? '<small class="doneLabel">Lido</small>' : pct ? `<small class="doneLabel">Lendo · ${pct}%</small><span class="chapterBar"><i style="width:${pct}%"></i></span>` : ''}</span>
-    <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')
+    <span class="langBadge">${esc((c.attributes.translatedLanguage || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toUpperCase())}</span></button>` }).join('')
 }
 window.filterChapters = v => { chapterQuery = v; const el = $('#chapterList'); if (el) el.innerHTML = chapterListHtml() }
 window.openManga = async id => {
@@ -830,7 +830,7 @@ window.sendComment = async id => {
   if (!profileRowOk) await ensureProfileRow()
   const is_spoiler = !!$('#commentSpoiler')?.checked || /^\s*spoiler\b/i.test(body)
   let { error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body, is_spoiler })
-  if (error && /is_spoiler|column/i.test(error.message || ''))
+  if (error && /is_spoiler|column/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'))
     ({ error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body }))
   if (error) { toast(dbErr(error, 'Não salvou o comentário agora.')); return }
   openManga(id)
@@ -1111,7 +1111,7 @@ window.openChapterDrawer = () => {
       style="--pct:${pct}%;${i === st.index ? 'border-color:var(--red)' : ''}" onclick="closeChapterDrawer();readChapter(${i})">
       <span class="chapterCheck">${done?'✓':''}</span>
       <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter ?? i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done?'<small class="doneLabel">Lido</small>':pct?`<small class="doneLabel">Lendo · ${pct}%</small><span class="chapterBar"><i style="width:${pct}%"></i></span>`:''}</span>
-      <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')}</div>
+      <span class="langBadge">${esc((c.attributes.translatedLanguage || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toUpperCase())}</span></button>` }).join('')}</div>
   </aside>`)
 }
 window.closeChapterDrawer = () => { document.querySelector('.chapterDrawer')?.remove(); document.querySelector('.sheetOverlay')?.remove() }
@@ -1244,13 +1244,13 @@ async function vCommunity() {
   const { data: follows } = await supabase.from('follows').select('following_id').eq('follower_id', user.id)
   const following = new Set((follows || []).map(f => f.following_id))
   const q = communityQuery.toLowerCase().replace(/^@/, '')
-  const list = (people || []).filter(p => !q || (p.username + ' ' + (p.display_name || '')).toLowerCase().includes(q))
+  const list = (people || []).filter(p => !q || (p.username + ' ' + (p.display_name || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')).toLowerCase().includes(q))
   return head + `<div class="sectionHead"><span class="sectionIcon plain">${icon('users', 20)}</span><h2>Pesquisar leitores</h2></div>
   <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input id="cq" placeholder="Buscar pelo @usuário ou nome" value="${esc(communityQuery)}" oninput="communityQuery=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(render,450)"/></div>
   ${list.map(p => `<div class="panel row person">
     <button class="personMain" onclick="openPublicProfile('${p.id}')">
       <img class="avatar" style="width:52px;height:52px" src="${esc(avatarSrc(p))}" alt=""/>
-      <b class="personName"><span class="uName">@${esc(p.username)}</span>${badgesHtml(p, {})}<small class="muted" style="display:block">${esc(p.display_name || '')}</small></b>
+      <b class="personName"><span class="uName">@${esc(p.username)}</span>${badgesHtml(p, {})}<small class="muted" style="display:block">${esc(p.display_name || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</small></b>
     </button>
     <button class="btn small followBtn ${following.has(p.id) ? 'ghost' : ''}" onclick="toggleFollow('${p.id}')">${following.has(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') || '<p class="muted">Nenhum leitor encontrado com esse nome.</p>'}`
 }
@@ -1272,7 +1272,7 @@ async function vProfile() {
   const medalsGot = MEDALS.filter(m => stats[m.metric] >= m.goal && (!m.vip || isVip())).length
   const ep = stats.chapters * 10 + stats.pages
   const minutes = Math.floor(stats.pages / 2)
-  const banner = profile.banner_url || prog[0]?.cover_url || ''
+  const banner = profile.banner_url || prog[0]?.cover_url || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
   const bannerGradient = banner.startsWith('gradient:') ? BANNER_GRADIENTS[banner.slice(9)] : ''
   const gridItems = profileTab === 'favs'
     ? favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')
@@ -1320,7 +1320,7 @@ window.openProfileMenu = () => {
     <div class="sheetHandle"></div>
     <div class="sheetHead"><img class="${frameClass(profile)}" src="${esc(avatarSrc(profile))}" alt=""/>
       <div><b>${esc(profile.display_name || profile.username || 'leitor')}</b>
-      <small>@${esc(profile.username || 'leitor')} · ${esc(user.email || '')}</small></div></div>
+      <small>@${esc(profile.username || 'leitor')} · ${esc(user.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</small></div></div>
     <p class="menuSection">MINHA CONTA</p>
     ${item('user', 'Minha conta', 'Nome, bio, e-mail, telefone e senha', "go('settings')")}
     ${item('palette', 'Personalizar perfil', 'Foto de personagem, banner, moldura e cor', "go('customize')")}
@@ -1366,21 +1366,21 @@ async function vSettings() {
   <section class="settingsCard">
     <h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('user', 20)}</span> Minha conta</h2>
     <label>Nome de exibição</label>
-    <input id="displayName" value="${esc(profile.display_name || '')}" placeholder="Ex.: zorak rs"/>
+    <input id="displayName" value="${esc(profile.display_name || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}" placeholder="Ex.: zorak rs"/>
     <label style="margin-top:14px;display:block">Bio</label>
-    <textarea id="bio" rows="3">${esc(profile.bio || '')}</textarea>
+    <textarea id="bio" rows="3">${esc(profile.bio || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</textarea>
     <button class="btn" style="margin-top:14px" onclick="saveNameBio()">Salvar nome e bio</button>
     <p id="msg"></p>
     <hr class="settingsHr"/>
     <label>✉ E-mail da conta</label>
-    <input id="emailField" value="${esc(user.email || profile.email || '')}" readonly/>
+    <input id="emailField" value="${esc(user.email || profile.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}" readonly/>
     <p class="muted settingsNote">Serve para entrar na conta, gerar o Pix do VIP e receber a senha temporária se você esquecer a senha. E-mail confirmado ✓. Se trocar, pedimos confirmação nova com código de 6 dígitos no e-mail novo.</p>
     <label>Telefone / WhatsApp</label>
-    <input id="phone" inputmode="tel" placeholder="(11) 99999-9999" value="${esc(profile.phone || '')}"/>
+    <input id="phone" inputmode="tel" placeholder="(11) 99999-9999" value="${esc(profile.phone || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}"/>
     <button class="btn ghost" style="margin-top:12px" onclick="savePhone()">Salvar telefone</button>
     <hr class="settingsHr"/>
     <label>Username (@)</label>
-    <input id="username" value="${esc(profile.username || '')}"/>
+    <input id="username" value="${esc(profile.username || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}"/>
     <button class="btn ghost" style="margin-top:12px" onclick="saveUsername()">Salvar username</button>
     <hr class="settingsHr"/>
     <label>Trocar senha</label>
@@ -1424,7 +1424,7 @@ async function vCustomize() {
         <img class="frame-${key}" src="${esc(avatarSrc(profile))}" alt=""/><small class="${key === 'ouro' ? 'goldLabel' : ''}">${label}</small></button>`).join('')}</div>
     <h3 class="settingsLabel">COR DO SEU NOME${vipLock}</h3>
     <div class="colorRow">${NAME_COLORS.map(c => `
-      <button class="colorPick ${(profile.name_color || '') === c ? 'on' : ''}" style="background:${c || '#141011'}" onclick="pickNameColor('${c}')">${c ? 'A' : '–'}</button>`).join('')}
+      <button class="colorPick ${(profile.name_color || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44') === c ? 'on' : ''}" style="background:${c || '#141011'}" onclick="pickNameColor('${c}')">${c ? 'A' : '–'}</button>`).join('')}
       <b style="color:${esc(profile.name_color || '#3d8bff')}">${esc(profile.display_name || profile.username || 'seu nome')}</b></div>
     <h3 class="settingsLabel">PERFIL COLORIDO ESTILO DISCORD${vipLock}</h3>
     <p class="muted" style="margin:0 0 12px">Pinta a tela do perfil inteira — a tua e a que os outros veem. Só VIP.</p>
@@ -1548,7 +1548,7 @@ async function vNotifications() {
   </section>
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('mail', 20)}</span> Avisos</h2>
     ${items.length ? items.map(n => `<div class="notifItem"><span class="notifDot ${n.read_at ? 'read' : ''}"></span>
-      <div><b>${esc(n.title || 'Aviso')}</b><p class="muted" style="margin:3px 0">${esc(n.body || '')}</p>
+      <div><b>${esc(n.title || 'Aviso')}</b><p class="muted" style="margin:3px 0">${esc(n.body || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</p>
       <small class="muted">${new Date(n.created_at).toLocaleString('pt-BR')}</small></div></div>`).join('')
       : '<p class="muted">Nenhum aviso por aqui ainda. Quando alguém te convidar pra ler junto, aparece aqui.</p>'}
     ${items.some(n => !n.read_at) ? '<button class="btn ghost" style="margin-top:16px" onclick="markNotifsRead()">Marcar tudo como lido</button>' : ''}
@@ -1649,7 +1649,7 @@ async function vData() {
   return `${menuHead('Meus dados')}
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('database', 20)}</span> O que guardamos</h2>
     <p class="muted" style="line-height:1.65">Conta (e-mail, @, nome, bio, foto), leitura (progresso, páginas e capítulos pra medalha/ranking), favoritos, avaliações, comentários, quem você segue e pagamentos VIP. Senha fica só no sistema de login, nunca em texto aberto. Não vendemos teus dados.</p>
-    <div class="prefRow"><div class="prefTxt"><b>E-mail da conta</b><small>${esc(user.email || '')}</small></div></div>
+    <div class="prefRow"><div class="prefTxt"><b>E-mail da conta</b><small>${esc(user.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</small></div></div>
     <div class="prefRow"><div class="prefTxt"><b>Username</b><small>@${esc(profile?.username || 'leitor')}</small></div></div>
     <div class="prefRow"><div class="prefTxt"><b>Conta criada em</b><small>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</small></div></div>
   </section>
@@ -1841,15 +1841,15 @@ async function vPrivate() {
   const { data: works } = await supabase.from('library_works').select('*').order('created_at', { ascending: false })
   return `<h1>Nossa biblioteca</h1><p class="muted">Só vocês veem aqui. Catálogo completo em português, leitura limpa.</p>
   <div class="search"><input id="pq" placeholder="Pesquisar na nossa biblioteca..." oninput="filterPrivate(this.value)"/></div>
-  <div class="grid" id="pgrid">${(works || []).map(w => `<button class="card" data-title="${esc(w.title.toLowerCase())}" onclick="openPrivateWork('${w.id}')"><img src="${esc(w.cover_url || '/logo.webp')}"/><div><b>${esc(w.title)}</b><small>${esc(w.genre || '')}</small></div></button>`).join('') || '<p class="muted">Nenhuma obra ainda. O dono envia os PDFs pelo painel admin.</p>'}</div>`
+  <div class="grid" id="pgrid">${(works || []).map(w => `<button class="card" data-title="${esc(w.title.toLowerCase())}" onclick="openPrivateWork('${w.id}')"><img src="${esc(w.cover_url || '/logo.webp')}"/><div><b>${esc(w.title)}</b><small>${esc(w.genre || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</small></div></button>`).join('') || '<p class="muted">Nenhuma obra ainda. O dono envia os PDFs pelo painel admin.</p>'}</div>`
 }
 window.filterPrivate = q => document.querySelectorAll('#pgrid .card').forEach(c => c.style.display = c.dataset.title.includes(q.toLowerCase()) ? '' : 'none')
 window.openPrivateWork = async id => {
   const { data: w } = await supabase.from('library_works').select('*').eq('id', id).single()
   const { data: chs } = await supabase.from('library_chapters').select('*').eq('work_id', id).order('number')
   $('#app').innerHTML = shell(`${backBtn("go('private')")}
-  <div class="panel row"><img src="${esc(w.cover_url || '/logo.webp')}" style="width:120px;border-radius:16px"/><div><h1 style="margin:0">${esc(w.title)}</h1><p class="muted">${esc(w.description || '')}</p></div></div>
-  <h2>Capítulos</h2>${(chs || []).map(c => `<button class="chapter" onclick="readPrivate('${c.id}')"><span>Capítulo ${c.number} ${esc(c.title || '')}</span><span>${c.page_count || ''} págs</span></button>`).join('') || '<p class="muted">Sem capítulos ainda.</p>'}`)
+  <div class="panel row"><img src="${esc(w.cover_url || '/logo.webp')}" style="width:120px;border-radius:16px"/><div><h1 style="margin:0">${esc(w.title)}</h1><p class="muted">${esc(w.description || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</p></div></div>
+  <h2>Capítulos</h2>${(chs || []).map(c => `<button class="chapter" onclick="readPrivate('${c.id}')"><span>Capítulo ${c.number} ${esc(c.title || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}</span><span>${c.page_count || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'} págs</span></button>`).join('') || '<p class="muted">Sem capítulos ainda.</p>'}`)
 }
 window.readPrivate = async chapterId => {
   const { data: pages } = await supabase.from('library_pages').select('*').eq('chapter_id', chapterId).order('page_number')
@@ -1878,13 +1878,13 @@ async function vAdmin() {
     .select('*,profiles!message_reports_reporter_id_fkey(username)').eq('status','open')
     .order('created_at', { ascending: false }).limit(50).then(r => r, () => ({ data: [] }))
   const list = users || [], mems = members || []
-  const memberEmails = new Set(mems.map(m => (m.email || '').toLowerCase()))
+  const memberEmails = new Set(mems.map(m => (m.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase()))
   const memberIds = new Set(mems.map(m => m.user_id).filter(Boolean))
-  const inLibrary = u => u.is_admin || memberIds.has(u.id) || memberEmails.has((u.email || '').toLowerCase())
+  const inLibrary = u => u.is_admin || memberIds.has(u.id) || memberEmails.has((u.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase())
   const vipCount = list.filter(vipActive).length
   const userCard = u => {
-    const vip = vipActive(u), lib = inLibrary(u), owner = (u.email || '').toLowerCase() === SUPPORT_EMAIL
-    const search = `@${u.username || ''} ${u.display_name || ''} ${u.email || ''}`.toLowerCase()
+    const vip = vipActive(u), lib = inLibrary(u), owner = (u.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase() === SUPPORT_EMAIL
+    const search = `@${u.username || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'} ${u.display_name || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'} ${u.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'}`.toLowerCase()
     return `<article class="adminUser" data-search="${esc(search)}">
       <div class="adminUserHead">
         <img class="avatar" src="${esc(u.avatar_url || '/logo.webp')}" alt=""/>
@@ -1901,10 +1901,10 @@ async function vAdmin() {
       <div class="adminActions">
         <button class="btn small" onclick="grantVip('${u.id}',30)">${icon('crown', 15)} VIP 30 dias</button>
         <button class="btn small" onclick="grantVip('${u.id}',365)">${icon('crown', 15)} VIP 1 ano</button>
-        ${vip && !owner ? `<button class="btn ghost small" onclick="revokeVip('${u.id}','@${esc(u.username || '')}')">Tirar VIP</button>` : ''}
+        ${vip && !owner ? `<button class="btn ghost small" onclick="revokeVip('${u.id}','@${esc(u.username || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}')">Tirar VIP</button>` : ''}
         ${owner ? '' : lib
-          ? `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || '')}',false)">Remover da biblioteca</button>`
-          : `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || '')}',true)">Autorizar biblioteca</button>`}
+          ? `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}',false)">Remover da biblioteca</button>`
+          : `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')}',true)">Autorizar biblioteca</button>`}
       </div>
     </article>`
   }
@@ -1974,7 +1974,7 @@ window.revokeVip = async (id, label) => {
 window.toggleLibrary = async (id, email, authorize) => {
   if (authorize) {
     const { error } = await supabase.from('library_members').insert({ email: email.toLowerCase(), user_id: id })
-    if (error && !/duplicate|unique/i.test(error.message || '')) { toast(dbErr(error, 'Não autorizou a biblioteca.')); return }
+    if (error && !/duplicate|unique/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')) { toast(dbErr(error, 'Não autorizou a biblioteca.')); return }
     await notifyUser(id, 'Biblioteca privada liberada', 'O dono te autorizou na Nossa biblioteca. Ela aparece no menu do teu perfil.')
     toast('Biblioteca privada autorizada!', true)
   } else {
@@ -1988,7 +1988,7 @@ window.addMember = async () => {
   const email = $('#memberEmail').value.trim().toLowerCase(); if (!email) { toast('Digita o e-mail pra autorizar.'); return }
   const { data: p } = await supabase.from('profiles').select('id').eq('email', email).maybeSingle()
   const { error } = await supabase.from('library_members').insert({ email, user_id: p?.id || null })
-  if (error) { toast(/duplicate|unique/i.test(error.message || '') ? 'Esse e-mail já tá autorizado.' : dbErr(error)); return }
+  if (error) { toast(/duplicate|unique/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44') ? 'Esse e-mail já tá autorizado.' : dbErr(error)); return }
   toast('Biblioteca autorizada pra ' + email, true)
   render()
 }
@@ -2037,11 +2037,11 @@ window.uploadPdfs = async () => {
 const GUARD_WORDS = ['estupro','estuprar','estuprador','pornografia','pornografico','porno','pedofilia','pedofilo','cp','childporn','zoofilia','necrofilia','incesto']
 const GUARD_HARASS = ['se mata','suicida','vou te matar','te mato','morre logo']
 function guardNormalize(t) {
-  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return String(t || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[@4]/g,'a').replace(/3/g,'e').replace(/1|!/g,'i').replace(/0/g,'o').replace(/5|\$/g,'s').replace(/7/g,'t')
 }
 function auraGuard(text) {
-  const raw = String(text || '')
+  const raw = String(text || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')
   const norm = guardNormalize(raw)
   const squashed = norm.replace(/[^a-z0-9]/g, '')
   for (const w of GUARD_WORDS) {
@@ -2104,7 +2104,7 @@ async function badgeStats(uid, stats) {
   return out
 }
 window.medalImgError = img => {
-  const list = (img.dataset.fallbacks || '').split('|').filter(Boolean)
+  const list = (img.dataset.fallbacks || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').split('|').filter(Boolean)
   const next = list.shift()
   img.dataset.fallbacks = list.join('|')
   img.src = next || '/logo.webp'
@@ -2163,7 +2163,7 @@ async function vPublicProfile() {
   const stats = await badgeStats(id, stats0)
   stats.medals = earnedMedals(stats, vip).length
   const favs = favsR.data || [], prog = progR.data || []
-  const banner = p.banner_url || prog[0]?.cover_url || ''
+  const banner = p.banner_url || prog[0]?.cover_url || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
   const bannerGradient = banner.startsWith('gradient:') ? BANNER_GRADIENTS[banner.slice(9)] : ''
   const th = themeOf(p)
   return `${backBtn("go('community')")}<div class="profileTheme" style="${th.bg ? `background:${th.bg};` : ''}--profile-accent:${th.accent};--profile-glow:${th.glow}">${decorHtml(p)}
@@ -2200,7 +2200,7 @@ async function vGroups() {
   const countMap = {}
   for (const c of counts || []) countMap[c.group_id] = (countMap[c.group_id] || 0) + 1
   const query = groupQuery.toLowerCase()
-  const list = (groups || []).filter(g => !query || (g.name + ' ' + (g.work || '')).toLowerCase().includes(query))
+  const list = (groups || []).filter(g => !query || (g.name + ' ' + (g.work || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')).toLowerCase().includes(query))
   return `<p class="muted">Comunidades por obra pra conversar e ler junto ao vivo. Grátis: cria até <b>3</b> e entra em até <b>3 no total</b>. VIP: ilimitado. Você criou <b>${mine.filter(g => g.role === 'owner').length}</b> e está em <b>${mine.length}</b>.</p>
   <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input placeholder="Buscar grupo ou obra (ex.: Jujutsu Kaisen)" value="${esc(groupQuery)}" oninput="groupQuery=this.value;clearTimeout(window._gqT);window._gqT=setTimeout(render,450)"/></div>
   <button class="btn" style="width:100%;margin:12px 0" onclick="createGroup()">${icon('users', 17)} Criar grupo</button>
@@ -2226,9 +2226,9 @@ window.createGroup = async () => {
   const work = await auraModal({ title: 'Qual obra?', body: 'Obra do grupo (ex.: ' + GROUP_WORKS.slice(0, 4).join(', ') + '):', input: { placeholder: 'Jujutsu Kaisen' }, okText: 'Criar', cancelText: 'Cancelar' })
   if (work === null) return
   if (work?.trim() && !await guardCheck(work, 'grupo')) return
-  const cover = WORK_COVERS[work?.trim()] || ''
+  const cover = WORK_COVERS[work?.trim()] || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
   const { data: g, error } = await supabase.from('groups')
-    .insert({ name: name.trim(), work: (work || '').trim(), cover_url: cover, owner_id: user.id }).select().single()
+    .insert({ name: name.trim(), work: (work || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44').trim(), cover_url: cover, owner_id: user.id }).select().single()
   if (error) { toast(dbErr(error, 'Não criou o grupo agora.')); return }
   const { error: e2 } = await supabase.from('group_members').insert({ group_id: g.id, user_id: user.id, role: 'owner' })
   if (e2) { toast(dbErr(e2, 'Grupo criado, mas não entrou nele.')); return }
@@ -2307,7 +2307,7 @@ window.sendGroupMsg = async id => {
   if (!await guardCheck(body, 'grupo')) return
   const is_spoiler = !!$('#groupSpoiler')?.checked || /^\s*spoiler\b/i.test(body)
   let { error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body, is_spoiler })
-  if (error && /is_spoiler|column/i.test(error.message || ''))
+  if (error && /is_spoiler|column/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'))
     ({ error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body }))
   if (error) { toast(/silenciado|muted|proibido|guard/i.test(error.message) ? 'Aura Guard: você está silenciado ou a mensagem foi bloqueada.' : dbErr(error, 'Não enviou agora.')); return }
   render()
@@ -2412,7 +2412,7 @@ window.claimWeeklyMedal = async () => {
     user_id: user.id, week_key: ch.key, medal_name: ch.medalName,
     character: ch.character.name, work: ch.character.work, goal: ch.goal, progress
   })
-  if (error && !/duplicate|unique/i.test(error.message || '')) {
+  if (error && !/duplicate|unique/i.test(error.message || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44')) {
     toast(dbErr(error, 'Não resgatou agora. O dono precisa rodar a atualização do banco.')); return
   }
   try {
@@ -2449,7 +2449,7 @@ window.checkNewChapters = async (manual = false) => {
       let num = ''
       try {
         const cj = await md(`/chapter/${latestId}`)
-        num = cj.data?.attributes?.chapter || ''
+        num = cj.data?.attributes?.chapter || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNjMxMjUsImV4cCI6MjExMzYzOTEyNX0.ajzzy1UxkixFLTb59vYEDdhr0NeqlwdJrwqdVin4g44'
       } catch {}
       const title = batch.find(f => f.manga_id === m.id)?.manga_title || titleOf(m)
       found++

@@ -1,6 +1,5 @@
 # Aura Reader no Cloudflare Pages (sem selo "Powered by").
 # O Netlify continua funcionando em paralelo com o mesmo repo.
-name = "aurareader"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
