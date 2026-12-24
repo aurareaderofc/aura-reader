@@ -567,11 +567,11 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 
 /* Capítulo lido + leitor organizado + perfil VIP colorido (2026-12-24) */
 .chapterCheck{width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:2px solid #3a2a2c;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff}
-.chapterDone{opacity:.72}
-.chapterDone .chapterCheck{background:#16a34a;border-color:#16a34a;box-shadow:0 0 12px rgba(34,197,94,.45)}
-.chapterDone .chapterMain b{color:#d6d6d6}
-.doneLabel{color:#4ade80!important;font-weight:800}
-.readerDone{color:#4ade80;font-size:12px}
+.chapterDone{opacity:1;border-color:rgba(255,30,45,.65)!important;background:linear-gradient(90deg,rgba(255,30,45,.18),rgba(255,30,45,.04))!important}
+.chapterDone .chapterCheck{background:var(--red);border-color:var(--red);box-shadow:0 0 14px rgba(255,30,45,.65)}
+.chapterDone .chapterMain b{color:#ff5c6a}
+.doneLabel{color:#ff1e2d!important;font-weight:900}
+.readerDone{color:#ff1e2d;font-size:12px}
 .readerTools{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
 .toolBtn{min-width:0;padding:8px 2px;font-size:10px}
 .toolBtn:disabled{opacity:.3}
@@ -580,7 +580,7 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 .readerMoreRow{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
 .readerHint{text-align:center;margin:8px 0 0;font-size:12px}
 .readerEnd{min-height:62dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:48px 22px 150px;background:radial-gradient(420px 300px at 50% 30%,rgba(255,30,45,.22),transparent 70%),#000}
-.readerEndCheck{width:76px;height:76px;border-radius:50%;background:#16a34a;color:#fff;font-size:40px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 0 34px rgba(34,197,94,.5)}
+.readerEndCheck{width:76px;height:76px;border-radius:50%;background:var(--red);color:#fff;font-size:40px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 0 34px rgba(255,30,45,.6)}
 .readerEnd h2{margin:0}.readerEnd p{color:var(--sub);margin:0}
 .reader.modePages .readerEnd{display:none}
 .profileTheme{position:relative;border-radius:26px;padding:14px 12px 18px;margin:-6px -6px 8px;overflow:hidden}

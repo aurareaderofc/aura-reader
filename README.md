@@ -208,3 +208,4 @@ redirect em `netlify.toml` manda `/api/*` para `/.netlify/functions/*`.
 - **Limite de comunidades**: free cria até 3 e entra em até 3 no total; VIP/admin ilimitado — cliente + triggers `trg_group_create_limit` (groups) e `trg_group_limit` (group_members).
 - **Aura Guard**: ativo em comentários, chat do grupo, nome/obra do grupo e título da sala ao vivo (cliente) + triggers no banco em `comments`/`group_messages`, com silêncio por reincidência.
 - Rodar o `schema.sql` novo no Supabase pra ativar salas, resgate, spoiler e ranking de grupo.
+- **2026-12-24**: capítulo lido marcado, leitor organizado, perfil VIP colorido estilo Discord + enfeites, VIP com ativação automática via Pix Mercado Pago.
