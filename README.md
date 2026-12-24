@@ -140,3 +140,25 @@ badge" (some só naquele navegador).
 > no SQL Editor do Supabase (só adiciona `phone`, `frame`, `name_color` e
 > `avatar_animated` em `profiles`, sem apagar nada). Sem rodar, a
 > personalização salva no aparelho e o app não quebra.
+
+## Reforma 2026-12-23 — o que configurar
+
+1. **Supabase → SQL Editor**: cola o `schema.sql` novo inteiro e roda.
+   Ele é idempotente (pode rodar de novo sem erro) e cria as tabelas de
+   leitura validada (`page_seen`, `manga_completions`), `notifications`
+   e `support_tickets`. Sem isso, nome do perfil e leitura não salvam.
+2. **Código de 6 dígitos no e-mail** (em vez de link):
+   - Authentication → Providers → Email: **Confirm email** ligado.
+   - Authentication → Emails → **Confirm signup**: usa o template de
+     `email-confirmacao.html` (preto/vermelho Aura Reader) e garante que
+     ele mostra `{{ .Token }}` — é o código que a pessoa digita no app.
+   - Project Settings → Authentication → **SMTP Settings**: liga SMTP
+     próprio com a Brevo (host `smtp-relay.brevo.com`, porta 587, login =
+     e-mail da conta Brevo, senha = chave SMTP da Brevo) e remetente
+     `Aura Reader <aurareaderofc@gmail.com>`. Sem SMTP próprio o e-mail
+     sai com nome/limite do Supabase.
+3. **Netlify**: nada novo de variável. As funções novas
+   (`reading-progress.mjs`, `delete-account.mjs`) sobem no build.
+4. Ranking: meta de **50 mangás completos** no mês (obra inteira),
+   validado no servidor — página vista de verdade, tempo mínimo,
+   capítulo com 90% das páginas, sem releitura. Top 3: 30/15/7 dias VIP.

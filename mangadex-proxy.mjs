@@ -18,6 +18,7 @@ export default async (req) => {
       let u
       try { u = new URL(img) } catch { return new Response('bad img', { status: 400 }) }
       const hostOk = u.hostname === 'uploads.mangadex.org' || u.hostname.endsWith('.mangadex.network')
+        || u.hostname === 'media.kitsu.app' || u.hostname === 'static.wikia.nocookie.net'
       if (u.protocol !== 'https:' || !hostOk || !/^\/(data|data-saver|covers)\//.test(u.pathname)) {
         return new Response('img não permitida', { status: 400 })
       }

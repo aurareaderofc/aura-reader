@@ -116,60 +116,81 @@ alter table public.library_works enable row level security;
 alter table public.library_chapters enable row level security;
 alter table public.library_pages enable row level security;
 
+drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select using (auth.uid() is not null);
+drop policy if exists "profiles insert own" on public.profiles;
 create policy "profiles insert own" on public.profiles for insert with check (id = auth.uid());
+drop policy if exists "profiles update own or admin" on public.profiles;
 create policy "profiles update own or admin" on public.profiles for update using (id = auth.uid() or public.is_admin());
 
+drop policy if exists "favorites own" on public.favorites;
 create policy "favorites own" on public.favorites for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "progress own" on public.progress;
 create policy "progress own" on public.progress for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "reading own" on public.reading_events;
 create policy "reading own" on public.reading_events for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "comments read" on public.comments;
 create policy "comments read" on public.comments for select using (auth.uid() is not null);
+drop policy if exists "comments write own" on public.comments;
 create policy "comments write own" on public.comments for insert with check (user_id = auth.uid());
+drop policy if exists "ratings read" on public.ratings;
 create policy "ratings read" on public.ratings for select using (auth.uid() is not null);
+drop policy if exists "ratings write own" on public.ratings;
 create policy "ratings write own" on public.ratings for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "follows read" on public.follows;
 create policy "follows read" on public.follows for select using (auth.uid() is not null);
+drop policy if exists "follows write own" on public.follows;
 create policy "follows write own" on public.follows for all using (follower_id = auth.uid()) with check (follower_id = auth.uid());
+drop policy if exists "invites mine" on public.invites;
 create policy "invites mine" on public.invites for all using (from_user = auth.uid() or to_user = auth.uid()) with check (from_user = auth.uid());
+drop policy if exists "boards mine" on public.boards;
 create policy "boards mine" on public.boards for all
   using (owner_id = auth.uid() or lower(partner_email) = lower(coalesce(auth.jwt() ->> 'email','')))
   with check (owner_id = auth.uid());
+drop policy if exists "board items mine" on public.board_items;
 create policy "board items mine" on public.board_items for all using (
   exists (select 1 from public.boards b where b.id = board_id and (b.owner_id = auth.uid() or lower(b.partner_email) = lower(coalesce(auth.jwt() ->> 'email',''))))
 );
+drop policy if exists "payments own read" on public.vip_payments;
 create policy "payments own read" on public.vip_payments for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "ads read" on public.ad_campaigns;
 create policy "ads read" on public.ad_campaigns for select using (active = true);
+drop policy if exists "ads admin" on public.ad_campaigns;
 create policy "ads admin" on public.ad_campaigns for all using (public.is_admin()) with check (public.is_admin());
 
 -- Biblioteca privada: leitura só de membro autorizado; escrita só do admin. Sem exceção.
+drop policy if exists "library members admin" on public.library_members;
 create policy "library members admin" on public.library_members for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "library members self read" on public.library_members;
 create policy "library members self read" on public.library_members for select using (user_id = auth.uid() or lower(email) = lower(coalesce(auth.jwt() ->> 'email','')));
+drop policy if exists "library works member read" on public.library_works;
 create policy "library works member read" on public.library_works for select using (public.is_library_member());
+drop policy if exists "library works admin write" on public.library_works;
 create policy "library works admin write" on public.library_works for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "library chapters member read" on public.library_chapters;
 create policy "library chapters member read" on public.library_chapters for select using (public.is_library_member());
+drop policy if exists "library chapters admin write" on public.library_chapters;
 create policy "library chapters admin write" on public.library_chapters for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "library pages member read" on public.library_pages;
 create policy "library pages member read" on public.library_pages for select using (public.is_library_member());
+drop policy if exists "library pages admin write" on public.library_pages;
 create policy "library pages admin write" on public.library_pages for all using (public.is_admin()) with check (public.is_admin());
 
 -- Storage privado da biblioteca
 insert into storage.buckets (id, name, public) values ('private-library', 'private-library', false)
 on conflict (id) do nothing;
+drop policy if exists "private library read member" on storage.objects;
 create policy "private library read member" on storage.objects for select
   using (bucket_id = 'private-library' and public.is_library_member());
+drop policy if exists "private library write admin" on storage.objects;
 create policy "private library write admin" on storage.objects for insert
   with check (bucket_id = 'private-library' and public.is_admin());
+drop policy if exists "private library update admin" on storage.objects;
 create policy "private library update admin" on storage.objects for update
   using (bucket_id = 'private-library' and public.is_admin());
+drop policy if exists "private library delete admin" on storage.objects;
 create policy "private library delete admin" on storage.objects for delete
   using (bucket_id = 'private-library' and public.is_admin());
-
--- Ranking mensal (capítulos distintos no mês)
-create or replace function public.monthly_ranking()
-returns table (username text, chapters bigint) language sql stable security definer as $$
-  select p.username, count(distinct e.chapter_id) as chapters
-  from public.reading_events e join public.profiles p on p.id = e.user_id
-  where e.created_at >= date_trunc('month', now())
-  group by p.username order by chapters desc limit 20
-$$;
 
 -- Depois de criar tua conta e confirmar o e-mail, rode trocando o e-mail:
 -- update public.profiles set is_admin = true, vip_until = now() + interval '10 years'
@@ -203,10 +224,14 @@ alter table public.invites add column if not exists chapter_index int;
 alter table public.page_views enable row level security;
 alter table public.chapter_reads enable row level security;
 alter table public.ranking_awards enable row level security;
+drop policy if exists "page views own" on public.page_views;
 create policy "page views own" on public.page_views for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "chapter reads own" on public.chapter_reads;
 create policy "chapter reads own" on public.chapter_reads for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "ranking awards read" on public.ranking_awards;
 create policy "ranking awards read" on public.ranking_awards for select using (auth.uid() is not null);
 -- Convite: quem recebe pode aceitar (update), quem manda também atualiza a posição.
+drop policy if exists "invites update mine" on public.invites;
 create policy "invites update mine" on public.invites for update
   using (from_user = auth.uid() or to_user = auth.uid())
   with check (from_user = auth.uid() or to_user = auth.uid());
@@ -216,12 +241,105 @@ do $$ begin
   alter publication supabase_realtime add table public.invites;
 exception when duplicate_object then null; end $$;
 
--- Ranking do mês conta capítulos concluídos (5+ páginas), não abertura.
+-- Ranking do mês: MANGÁS COMPLETOS (obra inteira lida e validada no
+-- servidor), não capítulos soltos. Meta: 50 no mês, top 3 VIP grátis.
 drop function if exists public.monthly_ranking();
 create or replace function public.monthly_ranking()
-returns table (user_id uuid, username text, chapters bigint) language sql stable security definer as $$
-  select p.id, p.username, count(*) as chapters
-  from public.chapter_reads e join public.profiles p on p.id = e.user_id
+returns table (user_id uuid, username text, avatar_url text, mangas_completed bigint)
+language sql stable security definer as $$
+  select p.id, p.username, p.avatar_url, count(*) as mangas_completed
+  from public.manga_completions e join public.profiles p on p.id = e.user_id
   where e.completed_at >= date_trunc('month', now())
-  group by p.id, p.username order by chapters desc, p.username asc limit 20
+  group by p.id, p.username, p.avatar_url
+  order by mangas_completed desc, p.username asc limit 20
 $$;
+
+-- =====================================================================
+-- REFORMA 2026-12-23 — leitura validada no servidor, notificações,
+-- suporte e salvamento confiável. Pode rodar quantas vezes quiser.
+-- =====================================================================
+
+-- Colunas que o leitor validado usa (bancos antigos tinham page_number).
+alter table public.page_views add column if not exists page int;
+alter table public.page_views add column if not exists chapter_number text;
+update public.page_views set page = page_number where page is null;
+create unique index if not exists page_views_unique_page
+  on public.page_views (user_id, chapter_id, page);
+alter table public.chapter_reads add column if not exists chapter_number text;
+alter table public.chapter_reads add column if not exists pages_viewed int default 0;
+alter table public.chapter_reads add column if not exists total_pages int;
+create unique index if not exists chapter_reads_unique_chapter
+  on public.chapter_reads (user_id, chapter_id);
+
+-- "Vi a página" com relógio do servidor: base do tempo mínimo anti-burla.
+create table if not exists public.page_seen (
+  user_id uuid references public.profiles(id) on delete cascade,
+  manga_id text not null, chapter_id text not null, page int not null,
+  seen_at timestamptz default now(),
+  primary key (user_id, chapter_id, page)
+);
+-- Mangá completo: todos os capítulos legíveis concluídos (validado na
+-- função reading-progress). É isso que o ranking conta. Releitura não
+-- conta de novo: uma linha por pessoa/obra.
+create table if not exists public.manga_completions (
+  user_id uuid references public.profiles(id) on delete cascade,
+  manga_id text not null, manga_title text, chapters_total int,
+  completed_at timestamptz default now(),
+  primary key (user_id, manga_id)
+);
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete cascade,
+  title text not null, body text, read_at timestamptz,
+  created_at timestamptz default now()
+);
+create table if not exists public.support_tickets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete cascade,
+  email text, subject text not null, body text not null,
+  status text default 'open', created_at timestamptz default now()
+);
+
+alter table public.page_seen enable row level security;
+alter table public.manga_completions enable row level security;
+alter table public.notifications enable row level security;
+alter table public.support_tickets enable row level security;
+
+-- Anti-burla: cliente só LÊ a própria leitura validada. Quem grava
+-- page_views/chapter_reads/manga_completions é a função do servidor
+-- (service role), depois de conferir tempo mínimo e 90% do capítulo.
+drop policy if exists "page views own" on public.page_views;
+drop policy if exists "page views read own" on public.page_views;
+create policy "page views read own" on public.page_views
+  for select using (user_id = auth.uid());
+drop policy if exists "chapter reads own" on public.chapter_reads;
+drop policy if exists "chapter reads read own" on public.chapter_reads;
+create policy "chapter reads read own" on public.chapter_reads
+  for select using (user_id = auth.uid());
+drop policy if exists "page seen read own" on public.page_seen;
+create policy "page seen read own" on public.page_seen
+  for select using (user_id = auth.uid());
+drop policy if exists "manga completions read" on public.manga_completions;
+create policy "manga completions read" on public.manga_completions
+  for select using (auth.uid() is not null);
+drop policy if exists "notifications own" on public.notifications;
+create policy "notifications own" on public.notifications
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "support own" on public.support_tickets;
+create policy "support own" on public.support_tickets
+  for all using (user_id = auth.uid() or public.is_admin())
+  with check (user_id = auth.uid());
+
+-- Perfil: dono pode apagar a própria linha (excluir conta apaga o Auth
+-- e o resto cai em cascata).
+drop policy if exists "profiles delete own" on public.profiles;
+create policy "profiles delete own" on public.profiles
+  for delete using (id = auth.uid());
+
+-- Índices de leitura/ranking
+create index if not exists page_views_user_created
+  on public.page_views (user_id, created_at desc);
+create index if not exists manga_completions_month
+  on public.manga_completions (completed_at desc);
+create index if not exists progress_user_updated
+  on public.progress (user_id, updated_at desc);
