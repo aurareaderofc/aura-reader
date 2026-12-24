@@ -1,4 +1,5 @@
-import webpush from 'web-push'
+import * as webpushNs from 'web-push'
+const webpush = webpushNs.default || webpushNs
 import { admin as supa, json } from './_supa.js'
 
 export async function onRequestPost({ request, env }) {
@@ -10,7 +11,7 @@ export async function onRequestPost({ request, env }) {
   if (!user) return json({ error: 'login inválido' }, 401)
   const { title, body, url, user_id, all } = await request.json().catch(() => ({}))
   const target = user_id || user.id
-  // só manda pra si mesmo, ou admin manda pra outro
+  // só manda pra si mesmo, ou admin manda pra outro / pra todos
   if (all || target !== user.id) {
     const { data: p } = await db.from('profiles').select('is_admin').eq('id', user.id).maybeSingle()
     if (!p?.is_admin) return json({ error: 'sem permissão' }, 403)
