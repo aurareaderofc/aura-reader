@@ -529,7 +529,7 @@ async function render() {
   if (!user.email_confirmed_at) { renderOtp(user.email); return }
   const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings, customize: vCustomize, notifications: vNotifications, appearance: vAppearance, about: vAbout, support: vSupport, data: vData, publicProfile: vPublicProfile, group: vGroup }
   app.innerHTML = shell(auraLoad('Carregando', 'Um instante, leitor...'))
-  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
+  try { app.innerHTML = shell(await (views[view] || vHome)()); maybeAskPush() } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
 }
 window.render = render
 window.logout = async () => { await supabase.auth.signOut(); user = null; profile = null; render() }
@@ -1915,6 +1915,11 @@ async function vAdmin() {
     <div><b>${vipCount}</b><small>VIP ativos</small></div>
     <div><b>${mems.length}</b><small>na biblioteca</small></div>
   </div>
+  <section class="panel"><h3>${icon('bell', 19)} Notificação pra todos</h3>
+    <input id="pushTitle" placeholder="Título" value="Aura Reader"/><br><br>
+    <input id="pushBody" placeholder="Texto da notificação"/><br><br>
+    <button class="btn" onclick="adminPushAll()">Mandar notificação pra todos</button><p class="muted" id="pushMsg"></p>
+  </section>
   <section class="panel"><h3>${icon('crown', 19)} Usuários e VIP</h3>
     <div class="search"><input id="adminSearch" placeholder="Buscar por @, nome ou e-mail..." value="${esc(adminQuery)}" oninput="filterAdminUsers(this.value)"/></div>
     <div id="adminUsers">${list.map(userCard).join('') || '<p class="muted">Nenhum usuário ainda.</p>'}</div>
@@ -2558,3 +2563,25 @@ async function boot() {
   render()
 }
 boot()
+
+window.adminPushAll = async () => {
+  const title = $('#pushTitle')?.value || 'Aura Reader', body = $('#pushBody')?.value || ''
+  if (!body) { toast('Escreve o texto da notificação'); return }
+  const { data: { session } } = await supabase.auth.getSession()
+  const r = await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ title, body, url: '/', all: true }) })
+  const j = await r.json().catch(() => ({}))
+  const el = $('#pushMsg'); if (el) el.textContent = r.ok ? `Enviada pra ${j.sent || 0} aparelho(s).` : 'Erro: ' + (j.error || r.status)
+}
+
+let pushAsked = false
+function maybeAskPush() {
+  if (pushAsked || !user || !('Notification' in window) || Notification.permission !== 'default') return
+  try { if (Date.now() - (+localStorage.getItem('aura-push-ask') || 0) < 86400000) return } catch {}
+  pushAsked = true
+  const d = document.createElement('div')
+  d.id = 'pushAsk'
+  d.innerHTML = `<div class="pushAskCard"><img src="/logo.webp" alt=""/><h3>Ativar notificações?</h3><p>Capítulo novo dos teus favoritos, VIP e avisos do Aura Reader direto no celular.</p><button class="btn" onclick="acceptPush()">Aceitar notificações</button><button class="authLink" onclick="dismissPush()">Agora não</button></div>`
+  document.body.appendChild(d)
+}
+window.dismissPush = () => { try { localStorage.setItem('aura-push-ask', Date.now()) } catch {}; document.querySelector('#pushAsk')?.remove() }
+window.acceptPush = async () => { document.querySelector('#pushAsk')?.remove(); await enablePush() }
