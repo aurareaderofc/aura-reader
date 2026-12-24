@@ -564,3 +564,34 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 @media(max-width:430px){.weeklyArt{width:76px;height:76px}}
 
 .liveCard .personName{min-width:0}.liveCard .uName{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Capítulo lido + leitor organizado + perfil VIP colorido (2026-12-24) */
+.chapterCheck{width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:2px solid #3a2a2c;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff}
+.chapterDone{opacity:.72}
+.chapterDone .chapterCheck{background:#16a34a;border-color:#16a34a;box-shadow:0 0 12px rgba(34,197,94,.45)}
+.chapterDone .chapterMain b{color:#d6d6d6}
+.doneLabel{color:#4ade80!important;font-weight:800}
+.readerDone{color:#4ade80;font-size:12px}
+.readerTools{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.toolBtn{min-width:0;padding:8px 2px;font-size:10px}
+.toolBtn:disabled{opacity:.3}
+.readerMore{margin-top:10px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(12,8,9,.88);backdrop-filter:blur(14px)}
+.readerMore .brightRow{padding:2px 2px 10px}
+.readerMoreRow{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.readerHint{text-align:center;margin:8px 0 0;font-size:12px}
+.readerEnd{min-height:62dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:48px 22px 150px;background:radial-gradient(420px 300px at 50% 30%,rgba(255,30,45,.22),transparent 70%),#000}
+.readerEndCheck{width:76px;height:76px;border-radius:50%;background:#16a34a;color:#fff;font-size:40px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 0 34px rgba(34,197,94,.5)}
+.readerEnd h2{margin:0}.readerEnd p{color:var(--sub);margin:0}
+.reader.modePages .readerEnd{display:none}
+.profileTheme{position:relative;border-radius:26px;padding:14px 12px 18px;margin:-6px -6px 8px;overflow:hidden}
+.profileTheme .profileAvatar{box-shadow:0 0 0 4px var(--profile-accent,#ff1e2d),0 0 34px var(--profile-glow,rgba(255,30,45,.4))}
+.profileTheme .displayName{text-shadow:0 0 18px var(--profile-glow,transparent)}
+.profileTheme .profileTabs button.on{color:var(--profile-accent,#ff1e2d);border-color:var(--profile-accent,#ff1e2d)}
+.profileDecor{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.profileDecor span{position:absolute;top:-30px;opacity:.75;animation:decorFall 7s linear infinite}
+@keyframes decorFall{0%{transform:translateY(-30px) rotate(0)}100%{transform:translateY(760px) rotate(300deg)}}
+.profileTheme>*:not(.profileDecor){position:relative;z-index:1}
+.themeGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.themePick{min-height:64px;border-radius:16px;border:2px solid var(--line2);color:#fff;font-weight:800;padding:12px;text-align:left}
+.themePick.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+@media(max-width:380px){.toolBtn{font-size:9.5px}.readerMoreRow .toolBtn{font-size:9px}}

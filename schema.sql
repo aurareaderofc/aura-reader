@@ -735,3 +735,7 @@ grant select, insert, update, delete on public.live_sessions,
   public.weekly_challenge_claims to authenticated;
 grant all on public.live_sessions, public.weekly_challenge_claims to service_role;
 grant execute on function public.group_ranking(uuid) to authenticated, anon;
+
+-- Perfil colorido VIP estilo Discord + enfeite de anime (2026-12-24)
+alter table public.profiles add column if not exists profile_theme text default 'none';
+alter table public.profiles add column if not exists profile_decoration text default 'none';

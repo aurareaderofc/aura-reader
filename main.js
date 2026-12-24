@@ -310,6 +310,27 @@ const BANNER_GRADIENTS = {
   verde: 'linear-gradient(120deg,#052e22,#10b981 55%,#022c22)',
   rosa: 'linear-gradient(120deg,#500724,#ec4899 55%,#3b0a24)'
 }
+const PROFILE_THEMES = {
+  none: { label:'Padrão', bg:'', accent:'#ff1e2d', glow:'rgba(255,30,45,.35)' },
+  vermelho: { label:'Aura vermelha', bg:'linear-gradient(180deg,rgba(255,30,45,.28),rgba(20,2,4,.96) 420px)', accent:'#ff1e2d', glow:'rgba(255,30,45,.55)' },
+  roxo: { label:'Aura roxa', bg:'linear-gradient(180deg,rgba(168,85,247,.30),rgba(18,4,32,.96) 420px)', accent:'#a855f7', glow:'rgba(168,85,247,.55)' },
+  azul: { label:'Aura azul', bg:'linear-gradient(180deg,rgba(37,99,235,.32),rgba(3,10,32,.96) 420px)', accent:'#3b82f6', glow:'rgba(59,130,246,.55)' },
+  dourado: { label:'Ouro VIP', bg:'linear-gradient(180deg,rgba(245,158,11,.30),rgba(32,20,2,.96) 420px)', accent:'#f59e0b', glow:'rgba(245,158,11,.55)' },
+  rosa: { label:'Aura rosa', bg:'linear-gradient(180deg,rgba(236,72,153,.30),rgba(34,4,22,.96) 420px)', accent:'#ec4899', glow:'rgba(236,72,153,.55)' },
+  verde: { label:'Aura verde', bg:'linear-gradient(180deg,rgba(16,185,129,.28),rgba(2,28,20,.96) 420px)', accent:'#10b981', glow:'rgba(16,185,129,.5)' },
+  arcoiris: { label:'Arco-íris', bg:'linear-gradient(180deg,rgba(255,30,45,.25),rgba(168,85,247,.22) 220px,rgba(6,182,212,.20) 420px,rgba(5,5,5,.97) 640px)', accent:'#a855f7', glow:'rgba(168,85,247,.6)' }
+}
+const PROFILE_DECOR = {
+  none:'Sem enfeite', chamas:'🔥 Chamas', estrelas:'✦ Estrelas', raios:'⚡ Raios', coroa:'👑 Coroa VIP', aura:'◉ Aura neon'
+}
+const themeOf = p => PROFILE_THEMES[p?.profile_theme] && (p?.vip_until && new Date(p.vip_until) > new Date() || p?.is_admin) ? PROFILE_THEMES[p.profile_theme] : PROFILE_THEMES.none
+const decorHtml = p => {
+  if (!p?.profile_decoration || p.profile_decoration==='none') return ''
+  if (!(p?.vip_until && new Date(p.vip_until) > new Date() || p?.is_admin)) return ''
+  const map={chamas:'🔥',estrelas:'✦',raios:'⚡',coroa:'👑',aura:'◉'}
+  const ch=map[p.profile_decoration]; if(!ch) return ''
+  return `<div class="profileDecor" aria-hidden="true">${Array.from({length:14},(_,i)=>`<span style="left:${(i*73)%96}%;animation-delay:${(i%7)*.45}s;font-size:${15+(i%4)*6}px">${ch}</span>`).join('')}</div>`
+}
 const avatarSrc = p => imgSrc(p?.avatar_url || CHARACTER_IMAGES['Itoshi Rin'] || '/logo.webp')
 const frameClass = p => 'frame-' + (FRAME_LABEL[p?.frame] ? p.frame : 'none') + (p?.avatar_animated && (p?.vip_until && new Date(p.vip_until) > new Date() || p?.is_admin) ? ' auraPulse' : '')
 const localProgress = {
@@ -321,6 +342,22 @@ const localProgress = {
       localStorage.setItem('aura-progress-' + user.id, JSON.stringify(list.slice(0, 60)))
     } catch {}
   }
+}
+let completedChapters = new Set()
+const completedKey = () => 'aura-completed-' + (user?.id || 'anon')
+function localCompleted() { try { return new Set(JSON.parse(localStorage.getItem(completedKey()) || '[]')) } catch { return new Set() } }
+function markChapterCompleted(mangaId, chapterId) {
+  if (!mangaId || !chapterId) return
+  completedChapters.add(chapterId)
+  try { const set=localCompleted(); set.add(mangaId+':'+chapterId); localStorage.setItem(completedKey(), JSON.stringify([...set].slice(-3000))) } catch {}
+}
+async function loadCompleted(mangaId) {
+  completedChapters = new Set([...localCompleted()].filter(k=>k.startsWith(mangaId+':')).map(k=>k.slice(mangaId.length+1)))
+  try {
+    const { data } = await supabase.from('chapter_reads').select('chapter_id,completed_at').eq('user_id', user.id).eq('manga_id', mangaId)
+    for (const r of data||[]) if (r.completed_at) completedChapters.add(r.chapter_id)
+  } catch {}
+  return completedChapters
 }
 const db = {
   async favs() {
@@ -644,9 +681,10 @@ function chapterListHtml() {
   const list = chapters.map((c, i) => [c, i]).filter(([c]) => !q ||
     String(c.attributes.chapter || '').includes(q) || (c.attributes.title || '').toLowerCase().includes(q))
   if (!list.length) return '<p class="muted">Nenhum capítulo encontrado nessa busca.</p>'
-  return list.map(([c, i]) => `<button class="chapter" onclick="readChapter(${i})">
-    <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter || i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}</span>
-    <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>`).join('')
+  return list.map(([c, i]) => { const done = completedChapters.has(c.id); return `<button class="chapter ${done ? 'chapterDone' : ''}" onclick="readChapter(${i})">
+    <span class="chapterCheck">${done ? '✓' : ''}</span>
+    <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter || i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done ? '<small class="doneLabel">Lido</small>' : ''}</span>
+    <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')
 }
 window.filterChapters = v => { chapterQuery = v; const el = $('#chapterList'); if (el) el.innerHTML = chapterListHtml() }
 window.openManga = async id => {
@@ -656,7 +694,7 @@ window.openManga = async id => {
   if (!m) { const j = await md(`/manga/${id}?includes[]=cover_art`); m = j.data }
   currentManga = m
   chapterQuery = ''; descOpen = false
-  const [chs, favs] = await Promise.all([loadChapters(id), db.favs()])
+  const [chs, favs] = await Promise.all([loadChapters(id), db.favs(), loadCompleted(id)])
   const isFav = favs.some(f => f.manga_id === id)
   const desc = descOf(m)
   const { data: comments } = await supabase.from('comments').select('*,profiles(username,avatar_url,vip_until,is_admin)').eq('manga_id', id).order('created_at', { ascending: false }).limit(30)
@@ -688,7 +726,7 @@ window.openManga = async id => {
   <div class="rateRow"><span>Avaliar:</span><span class="stars">${[1,2,3,4,5].map(n =>
     `<button class="starBtn ${n <= myStars ? 'on' : ''}" onclick="rate('${id}',${n})" aria-label="${n} estrelas">${icon('star', 26)}</button>`).join('')}</span></div>
   ${adHtml()}
-  <div class="sectionHead"><h2>Capítulos</h2><div class="sp"></div><span class="muted">${chs.length.toLocaleString('pt-BR')}</span></div>
+  <div class="sectionHead"><h2>Capítulos</h2><div class="sp"></div><span class="muted">${completedChapters.size ? completedChapters.size.toLocaleString('pt-BR') + ' lidos · ' : ''}${chs.length.toLocaleString('pt-BR')}</span></div>
   <div class="search big"><span class="searchIc">${icon('search', 20)}</span>
     <input placeholder="Buscar capítulo (ex.: 100)" inputmode="numeric" oninput="filterChapters(this.value)"/></div>
   <div id="chapterList">${chs.length ? chapterListHtml() : '<p class="muted">Sem capítulos legíveis na fonte agora.</p>'}</div>
@@ -886,34 +924,40 @@ window.readChapter = async (i, fromDuet = false) => {
 }
 function readerToolsHtml() {
   const st = readerState, i = st.index
+  const done = completedChapters.has(st.chapter.id)
   return `
   <div class="brightOverlay" style="opacity:${Math.max(0, (100 - st.brightness)) / 130}"></div>
   <div class="readerTop">
     <button class="iconCircle" onclick="closeReader()" aria-label="Voltar">${icon('chevL', 20)}</button>
-    <b class="readerTitle">${esc(titleOf(currentManga))} · Cap. ${esc(st.chapter.attributes.chapter ?? i + 1)}</b>
+    <b class="readerTitle">${esc(titleOf(currentManga))} · Cap. ${esc(st.chapter.attributes.chapter ?? i + 1)}${done ? ' <span class="readerDone">✓ lido</span>' : ''}</b>
     <span class="readerPageInfo" id="readerPageInfo">${st.page}/${st.totalPages}</span>
   </div>
   ${st.mode === 'pages' ? `<button class="tapZone left" onclick="stepPage(-1)" aria-label="Página anterior"></button>
   <button class="tapZone right" onclick="stepPage(1)" aria-label="Próxima página"></button>` : ''}
   <div class="readerBottom">
     <div class="readerProgress"><i id="readerBar" style="width:${Math.round(st.page / st.totalPages * 100)}%"></i></div>
-    <div class="brightRow">${icon('sun', 18)}
-      <input type="range" min="25" max="100" value="${st.brightness}" aria-label="Brilho"
-        oninput="setBrightness(this.value)"/>
-      <span id="brightVal">${st.brightness}%</span></div>
     <div class="readerTools">
-      <button class="toolBtn" onclick="readChapter(${i - 1})" ${i === 0 ? 'disabled style="opacity:.35"' : ''}>${icon('chevL', 21)}Anterior</button>
-      <button class="toolBtn ${st.mode === 'pages' ? 'on' : ''}" onclick="toggleReaderMode()">${icon('book', 21)}${st.mode === 'pages' ? 'Páginas' : 'Rolagem'}</button>
+      <button class="toolBtn" onclick="readChapter(${i - 1})" ${i === 0 ? 'disabled' : ''}>${icon('chevL', 21)}Anterior</button>
       <button class="toolBtn" onclick="openChapterDrawer()">${icon('list', 21)}Capítulos</button>
-      <button class="toolBtn" onclick="readerFav()">${icon('heart', 21)}Favoritar</button>
-      <button class="toolBtn" onclick="readerComment()">${icon('message', 21)}Comentar</button>
-      <button class="toolBtn" onclick="readerFullscreen()">${icon('maximize', 21)}Tela cheia</button>
-      <button class="toolBtn" onclick="downloadChapter(${i})">${icon('download', 21)}Offline${isVip() ? '' : ' VIP'}</button>
-      <button class="toolBtn" onclick="readChapter(${i + 1})" ${i >= chapters.length - 1 ? 'disabled style="opacity:.35"' : ''}><span style="transform:scaleX(-1);display:flex">${icon('chevL', 21)}</span>Próximo</button>
+      <button class="toolBtn ${st.mode === 'pages' ? 'on' : ''}" onclick="toggleReaderMode()">${icon('book', 21)}${st.mode === 'pages' ? 'Páginas' : 'Rolagem'}</button>
+      <button class="toolBtn" onclick="toggleReaderMore()">${icon('settings', 21)}Opções</button>
+      <button class="toolBtn" onclick="readChapter(${i + 1})" ${i >= chapters.length - 1 ? 'disabled' : ''}><span style="transform:scaleX(-1);display:flex">${icon('chevL', 21)}</span>Próximo</button>
     </div>
-    <p class="muted" id="duetStatus" style="text-align:center;margin:8px 0 0;font-size:12.5px">${liveStatusText()}</p>
+    <div class="readerMore" id="readerMore" hidden>
+      <div class="brightRow">${icon('sun', 18)}
+        <input type="range" min="25" max="100" value="${st.brightness}" aria-label="Brilho" oninput="setBrightness(this.value)"/>
+        <span id="brightVal">${st.brightness}%</span></div>
+      <div class="readerMoreRow">
+        <button class="toolBtn" onclick="readerFav()">${icon('heart', 20)}Favoritar</button>
+        <button class="toolBtn" onclick="readerComment()">${icon('message', 20)}Comentar</button>
+        <button class="toolBtn" onclick="readerFullscreen()">${icon('maximize', 20)}Tela cheia</button>
+        <button class="toolBtn" onclick="downloadChapter(${i})">${icon('download', 20)}Offline${isVip() ? '' : ' VIP'}</button>
+      </div>
+    </div>
+    <p class="muted readerHint" id="duetStatus">${liveStatusText() || 'Toca na tela pra esconder os controles'}</p>
   </div>`
 }
+window.toggleReaderMore = () => { const el=$('#readerMore'); if(el) el.hidden=!el.hidden; pokeReaderUi() }
 function renderReader() {
   const st = readerState, el = $('#reader')
   if (!el || !st) return
@@ -924,6 +968,16 @@ function renderReader() {
       <img class="page" data-page="${n + 1}" loading="${n < 3 ? 'eager' : 'lazy'}" src="${esc(p.src)}"
         data-fallback="${esc(p.fallback)}" data-direct="${esc(p.direct)}" alt=""
         onload="this.parentElement.classList.add('loaded')" onerror="pageError(this)"/></figure>`).join('')}
+    <section class="readerEnd">
+      <div class="readerEndCheck">✓</div>
+      <h2>Capítulo ${esc(st.chapter.attributes.chapter ?? st.index + 1)} concluído</h2>
+      <p>Ele fica marcado como <b>lido</b> na lista de capítulos.</p>
+      <div class="row" style="justify-content:center;flex-wrap:wrap">
+        ${st.index < chapters.length - 1 ? `<button class="btn" onclick="readChapter(${st.index + 1})">Próximo capítulo</button>` : ''}
+        <button class="btn ghost" onclick="openChapterDrawer()">Ver capítulos</button>
+        <button class="btn ghost" onclick="closeReader()">Voltar pra obra</button>
+      </div>
+    </section>
   </div>${readerToolsHtml()}`
   el.scrollTop = 0
   pokeReaderUi()
@@ -989,10 +1043,11 @@ window.openChapterDrawer = () => {
       <button class="iconCircle" onclick="closeChapterDrawer()" aria-label="Fechar">${icon('x', 19)}</button></div>
     <div class="search big"><span class="searchIc">${icon('search', 19)}</span>
       <input placeholder="Buscar capítulo" inputmode="numeric" oninput="filterDrawer(this.value)"/></div>
-    <div id="drawerList">${chapters.map((c, i) => `<button class="chapter" data-num="${esc(c.attributes.chapter ?? i + 1)}"
+    <div id="drawerList">${chapters.map((c, i) => { const done=completedChapters.has(c.id); return `<button class="chapter ${done?'chapterDone':''}" data-num="${esc(c.attributes.chapter ?? i + 1)}"
       style="${i === st.index ? 'border-color:var(--red)' : ''}" onclick="closeChapterDrawer();readChapter(${i})">
-      <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter ?? i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}</span>
-      <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>`).join('')}</div>
+      <span class="chapterCheck">${done?'✓':''}</span>
+      <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter ?? i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done?'<small class="doneLabel">Lido</small>':''}</span>
+      <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')}</div>
   </aside>`)
 }
 window.closeChapterDrawer = () => { document.querySelector('.chapterDrawer')?.remove(); document.querySelector('.sheetOverlay')?.remove() }
@@ -1042,6 +1097,7 @@ function markPageSeen(page) {
       : Math.abs(readerState.page - page) <= 1
     if (stillHere) sendPageEvent(manga, chapter, page, totalPages, 'confirm')
   }, 2600)
+  if (page === totalPages) markChapterCompleted(manga.id, chapter.id)
   if (page % 4 === 0 || page === totalPages) db.saveProgress(manga, chapter, page)
 }
 let pageEventQueue = Promise.resolve()
@@ -1061,13 +1117,14 @@ function sendPageEvent(manga, chapter, page, totalPages, phase) {
         })
       })
       const j = await r.json().catch(() => ({}))
-      if (j.chapter_completed) toast('Capítulo concluído!', true)
+      if (j.chapter_completed) { markChapterCompleted(manga.id, chapter.id); toast('Capítulo concluído e marcado como lido!', true) }
       if (j.manga_completed) toast('Mangá completo! Conta pro ranking do mês.', true)
     } catch {}
   })
 }
 window.closeReader = () => {
   pageObserver?.disconnect()
+  const listEl = $('#chapterList'); if (listEl) listEl.innerHTML = chapterListHtml()
   if (readerState && currentManga) db.saveProgress(currentManga, readerState.chapter, readerState.page)
   readerState = null
   $('#reader')?.remove()
@@ -1155,7 +1212,8 @@ async function vProfile() {
   const gridItems = profileTab === 'favs'
     ? favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')
     : prog.map(progressCard).join('')
-  return `<div class="profileTop">
+  const th = themeOf(profile)
+  return `<div class="profileTheme" style="${th.bg ? `background:${th.bg};` : ''}--profile-accent:${th.accent};--profile-glow:${th.glow}">${decorHtml(profile)}<div class="profileTop">
     <h1 class="profileUser"><span class="uName">@${esc(profile.username || 'leitor')}</span>${isVip() ? '<span class="badge big">VIP</span>' : ''}${isAdmin() ? '<span class="badge big">ADMIN</span>' : ''}</h1>
     <div class="sp"></div>
     <button class="menuBtn" onclick="openProfileMenu()" aria-label="Menu do perfil">${icon('menu', 23)}</button></div>
@@ -1176,7 +1234,7 @@ async function vProfile() {
     <button class="${profileTab === 'grid' ? 'on' : ''}" onclick="profileTab='grid';render()" aria-label="Lendo">${icon('grid', 24)}</button>
     <button class="${profileTab === 'favs' ? 'on' : ''}" onclick="profileTab='favs';render()" aria-label="Favoritos">${icon('heart', 24)}</button></div>
   ${medalShowcaseHtml(stats, isVip())}
-  <div class="grid">${gridItems || '<p class="muted">Nenhuma leitura ainda. Bora ler?</p>'}</div>`
+  <div class="grid">${gridItems || '<p class="muted">Nenhuma leitura ainda. Bora ler?</p>'}</div></div>`
 }
 window.shareProfile = async () => {
   const text = `Me segue no Aura Reader: @${profile?.username || 'leitor'} — ler sozinho nunca mais`
@@ -1304,6 +1362,13 @@ async function vCustomize() {
     <div class="colorRow">${NAME_COLORS.map(c => `
       <button class="colorPick ${(profile.name_color || '') === c ? 'on' : ''}" style="background:${c || '#141011'}" onclick="pickNameColor('${c}')">${c ? 'A' : '–'}</button>`).join('')}
       <b style="color:${esc(profile.name_color || '#3d8bff')}">${esc(profile.display_name || profile.username || 'seu nome')}</b></div>
+    <h3 class="settingsLabel">PERFIL COLORIDO ESTILO DISCORD${vipLock}</h3>
+    <p class="muted" style="margin:0 0 12px">Pinta a tela do perfil inteira — a tua e a que os outros veem. Só VIP.</p>
+    <div class="themeGrid">${Object.entries(PROFILE_THEMES).map(([key,t]) => `
+      <button class="themePick ${(profile.profile_theme||'none')===key?'on':''}" style="background:${t.bg||'#141011'}" onclick="pickProfileTheme('${key}')"><span style="color:${t.accent}">●</span>${t.label}</button>`).join('')}</div>
+    <h3 class="settingsLabel">ENFEITE DE ANIME NO PERFIL${vipLock}</h3>
+    <div class="chips">${Object.entries(PROFILE_DECOR).map(([key,label]) => `
+      <button class="chip ${(profile.profile_decoration||'none')===key?'on':''}" onclick="pickProfileDecor('${key}')">${label}</button>`).join('')}</div>
     <p id="customMsg"></p>
   </section>`
 }
@@ -1348,6 +1413,8 @@ window.toggleAnimated = async () => {
 }
 window.pickBanner = async v => { if (v && !vipGate()) return; await updateProfile({ banner_url: v }); render() }
 window.pickFrame = async v => { if (v !== 'none' && !vipGate()) return; await updateProfile({ frame: v }); render() }
+window.pickProfileTheme = async v => { if (v !== 'none' && !vipGate()) return; await updateProfile({ profile_theme: v }); customMsg('Tema do perfil: ' + PROFILE_THEMES[v].label + ' ✓'); render() }
+window.pickProfileDecor = async v => { if (v !== 'none' && !vipGate()) return; await updateProfile({ profile_decoration: v }); customMsg('Enfeite do perfil salvo ✓'); render() }
 window.pickNameColor = async v => { if (v && !vipGate()) return; await updateProfile({ name_color: v }); render() }
 window.uploadPhoto = async (input, kind) => {
   const file = input.files?.[0]
@@ -1670,7 +1737,8 @@ window.openBoard = async id => {
 }
 
 async function vVip() {
-  return `<section class="hero"><h1>Aura Reader <span>VIP</span></h1><p>Sem anúncios, 700 medalhas exclusivas, chat de convite, dueto sincronizado, quadro privado e personalização de perfil. Sem renovação automática: você só paga quando quiser.</p></section>
+  return `<section class="hero"><h1>Aura Reader <span>VIP</span></h1><p>Sem anúncios, 700 medalhas exclusivas, chat de convite, dueto sincronizado, quadro privado, perfil colorido estilo Discord e enfeites de anime. Sem renovação automática: você só paga quando quiser.</p>
+  <p class="muted"><b style="color:#fff">Ativação automática:</b> pagou o Pix aqui dentro, o VIP liga sozinho na tua conta na hora — ninguém precisa aprovar na mão.</p></section>
   ${isVip() ? `<div class="panel"><b class="ok">VIP ativo até ${new Date(profile.vip_until).toLocaleDateString('pt-BR')}</b></div>` : ''}
   <div class="panel"><h2>Mensal — R$ 9,90</h2><p class="muted">30 dias de VIP, Pix dentro do app, ativa na hora que o pagamento confirma.</p><button class="btn" onclick="payVip('monthly')">Pagar e ativar na hora</button></div>
   <div class="panel"><h2>Anual — R$ 39,90</h2><p class="muted">365 dias de VIP pelo preço de 4 meses.</p><button class="btn" onclick="payVip('yearly')">Pagar e ativar na hora</button></div>
@@ -1996,7 +2064,7 @@ window.openPublicProfile = id => { if (id === user.id) { go('profile'); return }
 async function vPublicProfile() {
   const id = publicUserId
   const { data: p } = await supabase.from('profiles')
-    .select('id,username,display_name,bio,avatar_url,banner_url,frame,name_color,avatar_animated,vip_until,is_admin,created_at')
+    .select('*')
     .eq('id', id).maybeSingle()
   if (!p) return `${backBtn("go('community')")}<p class="muted">Leitor não encontrado.</p>`
   const vip = p.vip_until && new Date(p.vip_until) > new Date()
@@ -2013,7 +2081,8 @@ async function vPublicProfile() {
   const favs = favsR.data || [], prog = progR.data || []
   const banner = p.banner_url || prog[0]?.cover_url || ''
   const bannerGradient = banner.startsWith('gradient:') ? BANNER_GRADIENTS[banner.slice(9)] : ''
-  return `${backBtn("go('community')")}
+  const th = themeOf(p)
+  return `${backBtn("go('community')")}<div class="profileTheme" style="${th.bg ? `background:${th.bg};` : ''}--profile-accent:${th.accent};--profile-glow:${th.glow}">${decorHtml(p)}
   <div class="profileBanner" ${bannerGradient ? `style="background:${bannerGradient}"` : ''}>${banner && !bannerGradient ? `<img src="${esc(imgSrc(banner))}" alt=""/>` : ''}<div class="bannerShade"></div></div>
   <div class="profileMain">
     <img class="profileAvatar ${frameClass(p)}" src="${esc(avatarSrc(p))}" alt=""/>
@@ -2029,7 +2098,7 @@ async function vPublicProfile() {
   <div class="sectionHead"><h2>Lendo</h2></div>
   <div class="grid">${prog.map(progressCard).join('') || '<p class="muted">Nada por aqui ainda.</p>'}</div>
   <div class="sectionHead"><h2>Favoritos</h2></div>
-  <div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('') || '<p class="muted">Sem favoritos públicos.</p>'}</div>`
+  <div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('') || '<p class="muted">Sem favoritos públicos.</p>'}</div></div>`
 }
 
 // ---------- Grupos / comunidades ----------
