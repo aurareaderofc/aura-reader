@@ -442,3 +442,210 @@ grant select, insert, update, delete on public.profiles,
 grant all on public.profiles, public.library_members,
   public.notifications to service_role;
 revoke insert, update, delete on public.library_members from anon;
+
+-- ===== Social: grupos, Aura Guard, idade mínima, perfil público =====
+alter table public.profiles add column if not exists birth_date date;
+alter table public.profiles add column if not exists muted_until timestamptz;
+
+create table if not exists public.groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 3 and 60),
+  work text default '',
+  cover_url text default '',
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz default now()
+);
+create table if not exists public.group_members (
+  group_id uuid not null references public.groups(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  role text not null default 'member' check (role in ('owner','moderator','member')),
+  created_at timestamptz default now(),
+  primary key (group_id, user_id)
+);
+create table if not exists public.group_messages (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.groups(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz default now()
+);
+create table if not exists public.message_reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  message_id uuid references public.group_messages(id) on delete set null,
+  group_id uuid references public.groups(id) on delete set null,
+  reason text not null,
+  status text not null default 'open' check (status in ('open','resolved')),
+  created_at timestamptz default now()
+);
+create table if not exists public.moderation_infractions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  context text default 'mensagem',
+  reason text not null,
+  excerpt text default '',
+  created_at timestamptz default now()
+);
+
+-- Aura Guard no banco: normaliza (sem acento, leetspeak, sem símbolos) e
+-- bloqueia palavras proibidas/variações, links suspeitos e spam.
+create or replace function public.aura_guard_check(txt text) returns boolean
+language plpgsql immutable as $$
+declare n text; s text;
+begin
+  n := lower(coalesce(txt,''));
+  n := translate(n, 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc');
+  n := translate(n, '@4310$7!', 'aaeiosti');
+  s := regexp_replace(n, '[^a-z0-9]', '', 'g');
+  if s ~ '(estupro|estuprar|estuprador|pornografia|pornografico|porno|pedofilia|pedofilo|childporn|zoofilia|necrofilia|incesto)' then
+    raise exception 'Aura Guard: conteúdo proibido bloqueado';
+  end if;
+  if n ~ '(^|[^a-z])cp([^a-z]|$)' then raise exception 'Aura Guard: conteúdo proibido bloqueado'; end if;
+  if n ~ '(se mata|vou te matar|te mato|morre logo)' then raise exception 'Aura Guard: assédio bloqueado'; end if;
+  if txt ~* 'https?://|www\.' and txt !~* '(mangadex\.org|instagram\.com|wa\.me|aurareader|netlify\.app|pages\.dev)' then
+    raise exception 'Aura Guard: link suspeito bloqueado';
+  end if;
+  if txt ~ '(.)\1{14,}' then raise exception 'Aura Guard: spam bloqueado'; end if;
+  return true;
+end $$;
+
+create or replace function public.aura_guard_trigger() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare recent int; muted timestamptz;
+begin
+  select muted_until into muted from public.profiles where id = new.user_id;
+  if muted is not null and muted > now() then
+    raise exception 'Aura Guard: você está silenciado até %', muted;
+  end if;
+  perform public.aura_guard_check(new.body);
+  -- spam repetido: mesma mensagem 3x em 10 min
+  select count(*) into recent from public.group_messages
+    where user_id = new.user_id and body = new.body and created_at > now() - interval '10 minutes';
+  if tg_table_name = 'group_messages' and recent >= 2 then
+    raise exception 'Aura Guard: spam repetido bloqueado';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_guard_group_messages on public.group_messages;
+create trigger trg_guard_group_messages before insert on public.group_messages
+  for each row execute function public.aura_guard_trigger();
+drop trigger if exists trg_guard_comments on public.comments;
+create trigger trg_guard_comments before insert on public.comments
+  for each row execute function public.aura_guard_trigger();
+
+-- Reincidência silencia: 3 infrações/24h = 1h, 5+ = 24h
+create or replace function public.aura_guard_infraction() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c int;
+begin
+  select count(*) into c from public.moderation_infractions
+    where user_id = new.user_id and created_at > now() - interval '24 hours';
+  if c >= 5 then update public.profiles set muted_until = now() + interval '24 hours' where id = new.user_id;
+  elsif c >= 3 then update public.profiles set muted_until = now() + interval '1 hour' where id = new.user_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_guard_infraction on public.moderation_infractions;
+create trigger trg_guard_infraction after insert on public.moderation_infractions
+  for each row execute function public.aura_guard_infraction();
+
+-- Idade mínima 15: birth_date, quando informado, precisa ter 15+
+create or replace function public.check_min_age() returns trigger
+language plpgsql as $$
+begin
+  if new.birth_date is not null and new.birth_date > (current_date - interval '15 years') then
+    raise exception 'Idade mínima do Aura Reader: 15 anos';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_min_age on public.profiles;
+create trigger trg_min_age before insert or update of birth_date on public.profiles
+  for each row execute function public.check_min_age();
+
+-- Limite de grupos: free até 3, VIP/admin ilimitado
+create or replace function public.check_group_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c int; vip boolean;
+begin
+  select (vip_until > now() or is_admin) into vip from public.profiles where id = new.user_id;
+  if coalesce(vip,false) then return new; end if;
+  select count(*) into c from public.group_members where user_id = new.user_id;
+  if c >= 3 then raise exception 'Plano grátis: até 3 grupos. VIP é ilimitado.'; end if;
+  return new;
+end $$;
+drop trigger if exists trg_group_limit on public.group_members;
+create trigger trg_group_limit before insert on public.group_members
+  for each row execute function public.check_group_limit();
+
+alter table public.groups enable row level security;
+alter table public.group_members enable row level security;
+alter table public.group_messages enable row level security;
+alter table public.message_reports enable row level security;
+alter table public.moderation_infractions enable row level security;
+
+drop policy if exists "groups read" on public.groups;
+create policy "groups read" on public.groups for select using (true);
+drop policy if exists "groups insert own" on public.groups;
+create policy "groups insert own" on public.groups for insert with check (owner_id = auth.uid());
+drop policy if exists "groups update owner" on public.groups;
+create policy "groups update owner" on public.groups for update using (owner_id = auth.uid());
+drop policy if exists "groups delete owner" on public.groups;
+create policy "groups delete owner" on public.groups for delete using (owner_id = auth.uid());
+
+drop policy if exists "group members read" on public.group_members;
+create policy "group members read" on public.group_members for select using (true);
+drop policy if exists "group members join" on public.group_members;
+create policy "group members join" on public.group_members for insert with check (user_id = auth.uid());
+drop policy if exists "group members leave or mod" on public.group_members;
+create policy "group members leave or mod" on public.group_members for delete using (
+  user_id = auth.uid() or exists (select 1 from public.group_members gm
+    where gm.group_id = group_members.group_id and gm.user_id = auth.uid() and gm.role in ('owner','moderator')));
+drop policy if exists "group members mod update" on public.group_members;
+create policy "group members mod update" on public.group_members for update using (
+  exists (select 1 from public.group_members gm
+    where gm.group_id = group_members.group_id and gm.user_id = auth.uid() and gm.role = 'owner'));
+
+drop policy if exists "group messages read" on public.group_messages;
+create policy "group messages read" on public.group_messages for select using (true);
+drop policy if exists "group messages send member" on public.group_messages;
+create policy "group messages send member" on public.group_messages for insert with check (
+  user_id = auth.uid() and exists (select 1 from public.group_members gm
+    where gm.group_id = group_messages.group_id and gm.user_id = auth.uid()));
+drop policy if exists "group messages delete own or mod" on public.group_messages;
+create policy "group messages delete own or mod" on public.group_messages for delete using (
+  user_id = auth.uid() or exists (select 1 from public.group_members gm
+    where gm.group_id = group_messages.group_id and gm.user_id = auth.uid() and gm.role in ('owner','moderator')));
+
+drop policy if exists "reports insert own" on public.message_reports;
+create policy "reports insert own" on public.message_reports for insert with check (reporter_id = auth.uid());
+drop policy if exists "reports admin read" on public.message_reports;
+create policy "reports admin read" on public.message_reports for select using (
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin));
+drop policy if exists "reports admin update" on public.message_reports;
+create policy "reports admin update" on public.message_reports for update using (
+  exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin));
+
+drop policy if exists "infractions insert own" on public.moderation_infractions;
+create policy "infractions insert own" on public.moderation_infractions for insert with check (user_id = auth.uid());
+drop policy if exists "infractions read own or admin" on public.moderation_infractions;
+create policy "infractions read own or admin" on public.moderation_infractions for select using (
+  user_id = auth.uid() or exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin));
+
+-- Perfil público: leitura pública de conquistas (escrita continua só servidor/dono)
+drop policy if exists "page views public read" on public.page_views;
+create policy "page views public read" on public.page_views for select using (true);
+drop policy if exists "chapter reads public read" on public.chapter_reads;
+create policy "chapter reads public read" on public.chapter_reads for select using (true);
+drop policy if exists "manga completions public read" on public.manga_completions;
+create policy "manga completions public read" on public.manga_completions for select using (true);
+drop policy if exists "ranking awards public read" on public.ranking_awards;
+create policy "ranking awards public read" on public.ranking_awards for select using (true);
+drop policy if exists "favorites public read" on public.favorites;
+create policy "favorites public read" on public.favorites for select using (true);
+drop policy if exists "progress public read" on public.progress;
+create policy "progress public read" on public.progress for select using (true);
+
+grant select, insert, update, delete on public.groups, public.group_members,
+  public.group_messages, public.message_reports, public.moderation_infractions
+  to authenticated;
+grant select on public.groups, public.group_members, public.group_messages to anon;

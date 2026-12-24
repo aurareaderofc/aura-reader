@@ -520,3 +520,30 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 .supportCard b{display:block;font-size:15px}
 .supportCard small{display:block;color:var(--sub,#b9a9a9);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
 @media(max-width:430px){.supportGrid{grid-template-columns:1fr}.adminStats b{font-size:24px}}
+
+/* Selos de conquista, vitrine, grupos */
+.achRow{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.achBadge{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(255,255,255,.16);background:linear-gradient(160deg,#241318,#120a0c);color:#fff;border-radius:99px;padding:4px 11px 4px 8px;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 0 12px rgba(255,30,45,.18)}
+.achBadge svg{filter:drop-shadow(0 0 5px currentColor)}
+.achBadge.gold{color:#ffd166;border-color:rgba(255,209,102,.55);box-shadow:0 0 14px rgba(255,209,102,.3)}
+.achBadge.red{color:#ff5b6a;border-color:rgba(255,30,45,.6)}
+.achBadge.purple{color:#c084fc;border-color:rgba(168,85,247,.55);box-shadow:0 0 14px rgba(168,85,247,.3)}
+.achBadge.blue{color:#60a5fa;border-color:rgba(37,99,235,.55)}
+.achBadge.green{color:#34d399;border-color:rgba(16,185,129,.55)}
+.achBadge.orange{color:#fb923c;border-color:rgba(249,115,22,.55)}
+.achBadge.pink{color:#f472b6;border-color:rgba(236,72,153,.55)}
+.showcase{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 22px}
+.showMedal{background:linear-gradient(165deg,#1d0d11,#0b0607);border:1px solid rgba(255,30,45,.35);border-radius:20px;padding:8px 6px 7px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 0 18px rgba(255,30,45,.08)}
+.showMedal img{width:100%;aspect-ratio:1;object-fit:cover;object-position:top center;border-radius:14px;display:block}
+.showMedal small{display:block;color:#ffb3ba;font-weight:800;font-size:11.5px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.communityTabs{flex-wrap:wrap;margin:14px 0 18px}
+.communityTabs .chip{display:inline-flex;align-items:center;gap:6px}
+.personMain{display:flex;align-items:center;gap:12px;background:none;border:0;color:inherit;text-align:left;flex:1;cursor:pointer;padding:0}
+.memberRow{display:flex;flex-wrap:wrap;gap:9px;margin:10px 0 18px}
+.memberChip{display:inline-flex;align-items:center;gap:8px;background:#140b0d;border:1px solid #2c1519;color:#fff;border-radius:99px;padding:5px 13px 5px 5px;font-weight:700;cursor:pointer}
+.memberChip img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:top center}
+.memberChip small{color:#ff8a94}
+.groupMsg p{margin:10px 0 2px;line-height:1.55}
+.profileUserSub{color:#b9a9a9;margin:0 0 4px;font-weight:700}
+.agePanel{border:1px solid rgba(255,30,45,.45)}
+.charGrid img,.medalArt img,.profileAvatar,.topAvatar img{object-position:top center}

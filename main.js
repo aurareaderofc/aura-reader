@@ -1,6 +1,6 @@
 import './style.css'
 import { createClient } from '@supabase/supabase-js'
-import { MEDALS, METRIC_LABEL, CHARACTERS, WORK_COVERS, CHARACTER_IMAGES, characterArt } from './medals.js'
+import { MEDALS, METRIC_LABEL, CHARACTERS, WORK_COVERS, CHARACTER_IMAGES, CHARACTER_VARIATIONS, medalImage, characterArt } from './medals.js'
 
 const $ = (s, el=document) => el.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -11,6 +11,7 @@ const supabase = (SUPA_URL && SUPA_ANON) ? createClient(SUPA_URL, SUPA_ANON) : n
 let user = null, profile = null, view = 'home', mangaCache = [], currentManga = null, chapters = [], isLibraryMember = false
 let duet = null // { inviteId, role: 'host'|'guest', channel, mangaId }
 let medalFilter = 'all', medalShown = 60, medalQuery = ''
+let communityTab = 'groups', publicUserId = null, currentGroupId = null, groupQuery = ''
 let heroIdx = 0, homeData = null, searchState = { q: '', type: 'all', genre: 'all', sort: 'followed', onlyPT: true, total: 0, list: null }, profileTab = 'grid', communityQuery = ''
 const isVip = () => profile?.vip_until && new Date(profile.vip_until) > new Date()
 const isAdmin = () => !!profile?.is_admin
@@ -29,7 +30,7 @@ async function md(path, tries = 3) {
   let lastErr
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch('/.netlify/functions/mangadex-proxy?path=' + encodeURIComponent(path), { headers: { 'Accept': 'application/json' } })
+      const r = await fetch('/api/mangadex-proxy?path=' + encodeURIComponent(path), { headers: { 'Accept': 'application/json' } })
       if (r.ok) return r.json()
       lastErr = new Error('catalogo-' + r.status)
       if (r.status === 404) break
@@ -93,7 +94,7 @@ const backBtn = (onclick, label = 'Voltar') => `<button class="backBtn" onclick=
   <span class="backCircle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></span>${label}</button>`
 function coverUrl(m) {
   const rel = (m.relationships || []).find(r => r.type === 'cover_art')
-  return rel?.attributes?.fileName ? `/.netlify/functions/mangadex-proxy?cover=${m.id}/${rel.attributes.fileName}.512.jpg` : '/logo.webp'
+  return rel?.attributes?.fileName ? `/api/mangadex-proxy?cover=${m.id}/${rel.attributes.fileName}.512.jpg` : '/logo.webp'
 }
 function titleOf(m) {
   const t = m.attributes?.title || {}
@@ -202,7 +203,7 @@ async function loadChapters(mangaId) {
   chapterCache[mangaId] = chapters
   return chapters
 }
-const pageProxy = u => '/.netlify/functions/mangadex-proxy?img=' + encodeURIComponent(u)
+const pageProxy = u => '/api/mangadex-proxy?img=' + encodeURIComponent(u)
 // Foto de personagem (Kitsu/wikia) sempre pelo proxy: direto quebra hotlink.
 const imgSrc = u => (!u || u.startsWith('/') || u.startsWith('data:')) ? (u || '/logo.webp')
   : /media\.kitsu\.app|static\.wikia\.nocookie\.net|uploads\.mangadex\.org|\.mangadex\.network/.test(u) ? pageProxy(u) : u
@@ -438,7 +439,7 @@ async function render() {
   if (!supabase) { app.innerHTML = `<div class="auth panel"><img src="/logo.webp"/><h2>Configuração pendente</h2><p class="muted">Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no Netlify e publique de novo. Passo a passo no README.</p></div>`; return }
   if (!user) return renderAuth()
   if (!user.email_confirmed_at) { renderOtp(user.email); return }
-  const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings, customize: vCustomize, notifications: vNotifications, appearance: vAppearance, about: vAbout, support: vSupport, data: vData }
+  const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings, customize: vCustomize, notifications: vNotifications, appearance: vAppearance, about: vAbout, support: vSupport, data: vData, publicProfile: vPublicProfile, group: vGroup }
   app.innerHTML = shell(auraLoad('Carregando', 'Um instante, leitor...'))
   try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
 }
@@ -452,7 +453,8 @@ function renderAuth(tab = 'in') {
   <h1>AURA <span>READER</span></h1><p class="authTag">ler sozinho nunca mais</p>
   <div class="authTabs"><button class="${tab === 'in' ? 'on' : ''}" onclick="renderAuth('in')">Entrar</button>
   <button class="${tab === 'up' ? 'on' : ''}" onclick="renderAuth('up')">Criar conta</button></div>
-  ${tab === 'up' ? `<label>Você é</label><select id="gender"><option value="mulher">Mulher</option><option value="homem">Homem</option><option value="nao-binario">Pessoa não binária</option></select>` : ''}
+  ${tab === 'up' ? `<label>Você é</label><select id="gender"><option value="mulher">Mulher</option><option value="homem">Homem</option><option value="nao-binario">Pessoa não binária</option></select>
+  <label>Data de nascimento (idade mínima: 15 anos)</label><input id="birth" type="date"/>` : ''}
   <label>E-mail</label><input id="email" type="email" autocomplete="email" placeholder="seu@email.com"/>
   <label>Senha</label><input id="pass" type="password" autocomplete="${tab === 'in' ? 'current-password' : 'new-password'}" placeholder="Sua senha" onkeydown="if(event.key==='Enter')authSubmit('${tab}')"/>
   <button class="btn authMain" onclick="authSubmit('${tab}')">${tab === 'in' ? 'Entrar' : 'Criar conta'}</button>
@@ -479,7 +481,10 @@ window.authSubmit = async tab => {
   if (!email || !password) { msg.innerHTML = '<span class="err">Preenche e-mail e senha.</span>'; return }
   msg.textContent = 'Aguenta aí...'
   if (tab === 'up') {
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { gender: $('#gender')?.value || '' } } })
+    const birth = $('#birth')?.value
+    if (!birth) { msg.innerHTML = '<span class="err">Coloca tua data de nascimento.</span>'; return }
+    if (ageFrom(birth) < 15) { msg.innerHTML = '<span class="err">Idade mínima do Aura Reader: 15 anos.</span>'; return }
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { gender: $('#gender')?.value || '', birth_date: birth } } })
     if (error) { msg.innerHTML = `<span class="err">${esc(authErrorPt(error.message))}</span>`; return }
     if (data.session?.user) { user = data.session.user; await loadProfile(); view = 'home'; render(); return }
     renderOtp(email)
@@ -547,7 +552,7 @@ window.forgot = async e => {
   e.preventDefault(); const email = $('#email').value.trim()
   if (!email) { $('#msg').textContent = 'Digita teu e-mail primeiro.'; return }
   $('#msg').textContent = 'Enviando...'
-  const r = await fetch('/.netlify/functions/brevo-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'password-reset', email }) })
+  const r = await fetch('/api/brevo-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'password-reset', email }) })
   $('#msg').textContent = r.ok ? 'Se esse e-mail tiver conta, a senha temporária chega nele (remetente Aura Reader).' : 'Não deu pra enviar agora. Tenta de novo em instantes.'
 }
 
@@ -652,7 +657,7 @@ window.openManga = async id => {
   const [chs, favs] = await Promise.all([loadChapters(id), db.favs()])
   const isFav = favs.some(f => f.manga_id === id)
   const desc = descOf(m)
-  const { data: comments } = await supabase.from('comments').select('*,profiles(username)').eq('manga_id', id).order('created_at', { ascending: false }).limit(30)
+  const { data: comments } = await supabase.from('comments').select('*,profiles(username,avatar_url,vip_until,is_admin)').eq('manga_id', id).order('created_at', { ascending: false }).limit(30)
   const { data: ratings } = await supabase.from('ratings').select('stars,user_id').eq('manga_id', id)
   const avg = ratings?.length ? (ratings.reduce((a, r) => a + r.stars, 0) / ratings.length).toFixed(1) : '—'
   const myStars = ratings?.find(r => r.user_id === user.id)?.stars || 0
@@ -686,7 +691,10 @@ window.openManga = async id => {
     <input placeholder="Buscar capítulo (ex.: 100)" inputmode="numeric" oninput="filterChapters(this.value)"/></div>
   <div id="chapterList">${chs.length ? chapterListHtml() : '<p class="muted">Sem capítulos legíveis na fonte agora.</p>'}</div>
   <h2>Comentários</h2><div class="panel"><textarea id="comment" placeholder="Comenta aí..."></textarea><br><button class="btn" onclick="sendComment('${id}')">Comentar</button></div>
-  ${(comments || []).map(c => `<div class="panel"><b>@${esc(c.profiles?.username || 'leitor')}</b><p>${esc(c.body)}</p></div>`).join('')}`)
+  ${(comments || []).map(c => `<div class="panel groupMsg"><div class="row" style="align-items:center;gap:10px">
+    <img class="avatar" style="width:38px;height:38px" src="${esc(avatarSrc(c.profiles))}" alt=""/>
+    <b><button class="linkBtn" onclick="openPublicProfile('${c.user_id}')">@${esc(c.profiles?.username || 'leitor')}</button>${badgesHtml(c.profiles || {}, {})}</b></div>
+    <p>${esc(c.body)}</p></div>`).join('')}`)
 }
 window.descOpen = false
 Object.defineProperty(window, 'descOpen', { get: () => descOpen, set: v => descOpen = v })
@@ -709,6 +717,7 @@ window.rate = async (id, stars) => {
 }
 window.sendComment = async id => {
   const body = $('#comment').value.trim(); if (!body) return
+  if (!await guardCheck(body, 'comentário')) return
   if (!profileRowOk) await ensureProfileRow()
   const { error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body })
   if (error) { toast(dbErr(error, 'Não salvou o comentário agora.')); return }
@@ -974,7 +983,7 @@ function sendPageEvent(manga, chapter, page, totalPages, phase) {
     try {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) return
-      const r = await fetch('/.netlify/functions/reading-progress', {
+      const r = await fetch('/api/reading-progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
         body: JSON.stringify({
@@ -1027,31 +1036,30 @@ async function vLibrary() {
   ${favs.length ? `<div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')}</div>` : '<p class="muted">Sem favoritos ainda.</p>'}`
 }
 async function vCommunity() {
-  const { data: people } = await supabase.from('profiles').select('id,username,display_name,avatar_url,vip_until').neq('id', user.id).limit(60)
+  const tabs = [['groups','users','Grupos'],['readers','search','Leitores'],['chat','message','Chat VIP'],['board','heart','Quadro privado'],['ranking','trophy','Ranking']]
+  const head = `<div class="pageHead"><span class="pageIcon">${icon('users', 26)}</span><h1>Comunidade</h1></div>
+  <p class="pageSub">Grupos por obra, leitores pra seguir, chat VIP, quadro privado e ranking.</p>
+  <div class="chips communityTabs">${tabs.map(([t,i,l]) => `<button class="chip ${communityTab===t?'on':''}" onclick="communityTab='${t}';render()">${icon(i,15)} ${l}</button>`).join('')}</div>`
+  if (communityTab === 'chat') return head + await vChat()
+  if (communityTab === 'board') return head + await vBoard()
+  if (communityTab === 'ranking') return head + await vRanking()
+  if (communityTab === 'groups') return head + await vGroups()
+  const { data: people } = await supabase.from('profiles').select('id,username,display_name,avatar_url,vip_until,is_admin,created_at').neq('id', user.id).limit(80)
   const { data: follows } = await supabase.from('follows').select('following_id').eq('follower_id', user.id)
   const following = new Set((follows || []).map(f => f.following_id))
-  const q = communityQuery.toLowerCase()
+  const q = communityQuery.toLowerCase().replace(/^@/, '')
   const list = (people || []).filter(p => !q || (p.username + ' ' + (p.display_name || '')).toLowerCase().includes(q))
-  return `<div class="pageHead"><span class="pageIcon">${icon('users', 26)}</span><h1>Comunidade</h1></div>
-  <p class="pageSub">Siga outros leitores, veja o que eles comentam e descubra obras novas.</p>
-  <div class="communityCards">
-    <div class="miniCard"><span class="miniIcon">${icon('userPlus', 22)}</span><b>Siga leitores</b><p>Toque em Seguir e acompanhe quem lê o mesmo que você.</p></div>
-    <div class="miniCard"><span class="miniIcon">${icon('message', 22)}</span><b>Veja os comentários</b><p>O que quem você segue comentou aparece aqui no feed.</p></div>
-    <div class="miniCard"><span class="miniIcon">${icon('star', 22)}</span><b>Dê estrelas</b><p>Avalie as obras e ajude outros leitores a escolher.</p></div>
-  </div>
-  <div class="communityCards two">
-    <button class="bigCard" onclick="go('chat')"><span class="miniIcon">${icon('message', 22)}</span><b>Chat VIP</b><p>Convite "vem ler comigo" e dueto sincronizado</p></button>
-    <button class="bigCard" onclick="go('board')"><span class="miniIcon">${icon('heart', 22)}</span><b>Quadro privado</b><p>Só você e seu amor/amigo, com senha</p></button>
-  </div>
-  <button class="rankingBanner" onclick="go('ranking')"><span class="miniIcon">${icon('trophy', 24)}</span>
-    <span class="rankingText"><b>Ranking do mês — top 3 ganha VIP grátis</b><small>Meta: 50 mangás COMPLETOS no mês · 1º lugar 30 dias, 2º 15 dias, 3º 7 dias</small></span>
-    <span class="rankingArrow">›</span></button>
-  ${adHtml()}
-  <div class="sectionHead"><span class="sectionIcon plain">${icon('users', 20)}</span><h2>Leitores</h2></div>
-  <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input id="cq" placeholder="Buscar leitor pelo nome ou @usuário" value="${esc(communityQuery)}" oninput="communityQuery=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(render,450)"/></div>
-  ${list.map(p => `<div class="panel row person"><img class="avatar" style="width:52px;height:52px" src="${esc(p.avatar_url || '/logo.webp')}"/><b class="personName"><span class="uName">@${esc(p.username)}</span>${p.vip_until && new Date(p.vip_until) > new Date() ? '<span class="badge">VIP</span>' : ''}</b>
-  <button class="btn small followBtn ${following.has(p.id) ? 'ghost' : ''}" onclick="toggleFollow('${p.id}')">${following.has(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') || '<p class="muted">Ainda sem outros leitores por aqui.</p>'}`
+  return head + `<div class="sectionHead"><span class="sectionIcon plain">${icon('users', 20)}</span><h2>Pesquisar leitores</h2></div>
+  <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input id="cq" placeholder="Buscar pelo @usuário ou nome" value="${esc(communityQuery)}" oninput="communityQuery=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(render,450)"/></div>
+  ${list.map(p => `<div class="panel row person">
+    <button class="personMain" onclick="openPublicProfile('${p.id}')">
+      <img class="avatar" style="width:52px;height:52px" src="${esc(avatarSrc(p))}" alt=""/>
+      <b class="personName"><span class="uName">@${esc(p.username)}</span>${badgesHtml(p, {})}<small class="muted" style="display:block">${esc(p.display_name || '')}</small></b>
+    </button>
+    <button class="btn small followBtn ${following.has(p.id) ? 'ghost' : ''}" onclick="toggleFollow('${p.id}')">${following.has(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') || '<p class="muted">Nenhum leitor encontrado com esse nome.</p>'}`
 }
+window.communityTab = 'groups'
+Object.defineProperty(window, 'communityTab', { get: () => communityTab, set: v => communityTab = v })
 window.communityQuery = ''
 Object.defineProperty(window, 'communityQuery', { get: () => communityQuery, set: v => communityQuery = v })
 window.toggleFollow = async id => {
@@ -1083,6 +1091,9 @@ async function vProfile() {
     <div class="stats profileStats"><span><b>${prog.length}</b>obras</span><span><b>${followers || 0}</b>seguidores</span><span><b>${following || 0}</b>seguindo</span></div>
   </div>
   <p class="displayName" ${profile.name_color ? `style="color:${esc(profile.name_color)}"` : ''}>${esc(profile.display_name || profile.username || 'leitor')}</p>
+  <div class="achRow" id="ownBadges">${badgesHtml(profile, { mangas: stats.mangas, streak: stats.streak, medals: medalsGot })}</div>
+  ${!profile.birth_date ? `<div class="panel agePanel"><b>Confirma tua idade</b><p class="muted">Idade mínima do Aura Reader: 15 anos. Precisa pra criar grupos e manter a conta.</p>
+    <div class="row" style="gap:10px"><input type="date" id="birthDate" style="flex:1"/><button class="btn small" onclick="confirmAge()">Confirmar</button></div></div>` : ''}
   <p class="profileBio">${esc(profile.bio || 'ler sozinho nunca mais')}</p>
   <p class="profileMeta"><span>${icon('clock', 15)} ${minutes} min lendo</span><span class="ep">${icon('zap', 15)} ${ep} EP</span><span>${icon('medal', 15)} ${medalsGot} medalhas · ${stats.streak} dias seguidos</span></p>
   <div class="row profileActions"><button class="btn ghost grow" onclick="go('customize')">Editar perfil</button><button class="btn ghost grow" onclick="shareProfile()">Compartilhar perfil</button></div>
@@ -1090,6 +1101,7 @@ async function vProfile() {
   <div class="profileTabs">
     <button class="${profileTab === 'grid' ? 'on' : ''}" onclick="profileTab='grid';render()" aria-label="Lendo">${icon('grid', 24)}</button>
     <button class="${profileTab === 'favs' ? 'on' : ''}" onclick="profileTab='favs';render()" aria-label="Favoritos">${icon('heart', 24)}</button></div>
+  ${medalShowcaseHtml(stats, isVip())}
   <div class="grid">${gridItems || '<p class="muted">Nenhuma leitura ainda. Bora ler?</p>'}</div>`
 }
 window.shareProfile = async () => {
@@ -1438,7 +1450,7 @@ async function vData() {
     <button class="btn" onclick="downloadMyData()">${icon('download', 17)} Baixar arquivo</button>
   </section>
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('fileText', 20)}</span> Termos e privacidade</h2>
-    <p class="muted" style="line-height:1.65">Usando o Aura Reader você concorda em não burlar medalhas/ranking (leitura falsa não conta e pode zerar o prêmio), não postar conteúdo ofensivo nos comentários e cuidar da tua senha. VIP é assinatura sem renovação automática: pagou, ativou pelo período; não pagou de novo, volta pro grátis sem dívida. Dúvida sobre dados: aurareaderofc@gmail.com.</p>
+    <p class="muted" style="line-height:1.65">Usando o Aura Reader você concorda em não burlar medalhas/ranking (leitura falsa não conta e pode zerar o prêmio), idade mínima de 15 anos (data de nascimento no cadastro; menor de 15 não cria conta nem grupo), não postar conteúdo proibido/ofensivo em grupos, chat ou comentários — o robô moderador Aura Guard analisa toda mensagem antes de publicar, bloqueia palavras proibidas e variações, links suspeitos, spam e assédio, conta infrações e silencia (1h, 24h, ban de grupo) em caso de reincidência; denúncias vão pra fila do admin — e cuidar da tua senha. VIP é assinatura sem renovação automática: pagou, ativou pelo período; não pagou de novo, volta pro grátis sem dívida. Dúvida sobre dados: aurareaderofc@gmail.com.</p>
   </section>
   <section class="settingsCard" style="border-color:#5a0d14"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('trash', 20)}</span> Excluir conta</h2>
     <p class="muted">Apaga perfil, favoritos, progresso, comentários e medalhas. Não tem volta. Se tiver VIP ativo, perde o resto do período.</p>
@@ -1470,7 +1482,7 @@ window.deleteAccount = async () => {
   if ($('#deleteConfirm').value.trim() !== 'EXCLUIR') { toast('Digita EXCLUIR pra confirmar.'); return }
   if (!await auraConfirm('Excluir conta?', 'Isso apaga tua conta e toda a leitura. Não tem volta.', 'Excluir pra sempre')) return
   const { data: { session } } = await supabase.auth.getSession()
-  const r = await fetch('/.netlify/functions/delete-account', {
+  const r = await fetch('/api/delete-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
     body: JSON.stringify({ confirm: 'EXCLUIR' })
@@ -1517,7 +1529,7 @@ async function vMedals() {
   <div class="search"><input id="mq" placeholder="Pesquisar medalha, personagem ou obra..." value="${esc(medalQuery)}" oninput="medalQuery=this.value.toLowerCase();medalShown=60;render()"/></div>
   <div class="chips">${[['all','Todas'],['free','Grátis (300)'],['vip','VIP (700)'],['unlocked','Desbloqueadas']].map(([f,l]) => `<button class="chip ${medalFilter===f?'on':''}" onclick="medalFilter='${f}';medalShown=60;render()">${l}</button>`).join('')}</div>
   ${shown.map(m => { const got = unlocked(m); const pct = Math.min(100, Math.floor(stats[m.metric] / m.goal * 100)); return `<div class="panel medal ${got ? '' : 'locked'}">
-    <span class="medalArt" style="--hue:${m.hue}"><img loading="lazy" src="${esc(CHARACTER_IMAGES[m.character] ? pageProxy(CHARACTER_IMAGES[m.character]) : '/logo.webp')}" alt="${esc(m.character)}" onerror="this.src='/logo.webp'"/><small>${esc(m.character.split(' ').slice(-1)[0])}</small></span>
+    <span class="medalArt" style="--hue:${m.hue}"><img loading="lazy" src="${esc(pageProxy(medalImage(m)))}" alt="${esc(m.character)}" onerror="this.src='/logo.webp'"/><small>${esc(m.character.split(' ').slice(-1)[0])}</small></span>
     <div style="flex:1"><b>${got ? '🏅' : '🔒'} ${esc(m.name)} ${m.vip ? '<span class="chip on">VIP</span>' : '<span class="chip">GRÁTIS</span>'}</b>
     <p class="muted" style="margin:2px 0">${esc(m.description)}</p>
     <div class="medalBar"><i style="width:${pct}%"></i></div>
@@ -1591,7 +1603,7 @@ async function vVip() {
 window.payVip = async plan => {
   const box = $('#pay'); box.innerHTML = '<div class="panel">Gerando Pix...</div>'
   const { data: { session } } = await supabase.auth.getSession()
-  const r = await fetch('/.netlify/functions/mp-create-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ plan }) })
+  const r = await fetch('/api/mp-create-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ plan }) })
   const j = await r.json()
   if (!r.ok) { box.innerHTML = j.code === 'mp_not_configured'
     ? `<div class="panel payPending"><b>Pagamento em ativação</b><p class="muted">O Pix do VIP está sendo ligado pelo dono. Volta em instantes — quando liberar, paga aqui e o VIP ativa na hora, sem sair do app.</p></div>`
@@ -1602,7 +1614,7 @@ window.payVip = async plan => {
   <button class="btn ghost" onclick="navigator.clipboard.writeText('${j.qr_code}');toast('Código Pix copiado!',true)">Copiar código Pix</button>
   <p class="muted" id="payStatus">Aguardando pagamento... ativa sozinho quando confirmar, sem sair do app.</p></div>`
   const timer = setInterval(async () => {
-    const c = await fetch('/.netlify/functions/mp-check-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ payment_id: j.id }) })
+    const c = await fetch('/api/mp-check-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ payment_id: j.id }) })
     const cj = await c.json()
     if (cj.status === 'approved') { clearInterval(timer); await loadProfile(); await auraAlert('VIP ativado!', 'Pagamento confirmado e VIP liberado na hora. Sem anúncios, 700 medalhas e tudo desbloqueado.'); render() }
   }, 3000)
@@ -1648,6 +1660,9 @@ async function vAdmin() {
     supabase.from('library_members').select('*'),
     supabase.from('library_works').select('*').order('created_at', { ascending: false })
   ])
+  const { data: reports } = await supabase.from('message_reports')
+    .select('*,profiles!message_reports_reporter_id_fkey(username)').eq('status','open')
+    .order('created_at', { ascending: false }).limit(50).then(r => r, () => ({ data: [] }))
   const list = users || [], mems = members || []
   const memberEmails = new Set(mems.map(m => (m.email || '').toLowerCase()))
   const memberIds = new Set(mems.map(m => m.user_id).filter(Boolean))
@@ -1691,6 +1706,10 @@ async function vAdmin() {
     <div id="adminUsers">${list.map(userCard).join('') || '<p class="muted">Nenhum usuário ainda.</p>'}</div>
     <p class="muted" id="adminNoResult" style="display:none">Ninguém encontrado com essa busca.</p>
   </section>
+  <section class="panel"><h3>${icon('shield', 19)} Aura Guard — denúncias (${(reports || []).length})</h3>
+    ${(reports || []).map(r => `<div class="adminMember"><span><b>@${esc(r.profiles?.username || 'leitor')}</b> denunciou: ${esc(r.reason)}</span>
+      <button class="chip" onclick="resolveReport('${r.id}')">resolver</button></div>`).join('') || '<p class="muted">Nenhuma denúncia aberta. Comunidade limpa.</p>'}
+  </section>
   <section class="panel"><h3>${icon('shield', 19)} Nossa biblioteca — autorizar por e-mail</h3>
     <p class="muted">Só contas autorizadas enxergam a biblioteca privada. Também dá pra autorizar direto no card do usuário aqui em cima.</p>
     <div class="search"><input id="memberEmail" placeholder="e-mail dela/dele"/><button class="btn" onclick="addMember()">Autorizar</button></div>
@@ -1700,6 +1719,10 @@ async function vAdmin() {
   <label>PDFs dos capítulos (vários de uma vez, em ordem)</label><input id="pdfs" type="file" accept="application/pdf" multiple/><br><br>
   <button class="btn" onclick="uploadPdfs()">Enviar e publicar na biblioteca privada</button><p id="upMsg"></p></section>
   <section class="panel"><h3>Obras da biblioteca</h3>${(works || []).map(w => `<p><b>${esc(w.title)}</b> <button class="chip" onclick="deleteWork('${w.id}')">apagar</button></p>`).join('') || '<p class="muted">Nenhuma ainda.</p>'}</section>`
+}
+window.resolveReport = async id => {
+  await supabase.from('message_reports').update({ status: 'resolved' }).eq('id', id)
+  toast('Denúncia resolvida', true); render()
 }
 window.filterAdminUsers = q => {
   adminQuery = q
@@ -1793,6 +1816,268 @@ window.uploadPdfs = async () => {
     chapterNumber++
   }
   msg.innerHTML = '<span class="ok">Pronto! Obra na biblioteca privada.</span>'
+}
+
+
+// ---------- Aura Guard (robô moderador) ----------
+const GUARD_WORDS = ['estupro','estuprar','estuprador','pornografia','pornografico','porno','pedofilia','pedofilo','cp','childporn','zoofilia','necrofilia','incesto']
+const GUARD_HARASS = ['se mata','suicida','vou te matar','te mato','morre logo']
+function guardNormalize(t) {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[@4]/g,'a').replace(/3/g,'e').replace(/1|!/g,'i').replace(/0/g,'o').replace(/5|\$/g,'s').replace(/7/g,'t')
+}
+function auraGuard(text) {
+  const raw = String(text || '')
+  const norm = guardNormalize(raw)
+  const squashed = norm.replace(/[^a-z0-9]/g, '')
+  for (const w of GUARD_WORDS) {
+    if (w.length <= 2 ? new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(norm) : squashed.includes(w))
+      return { ok: false, reason: 'conteúdo proibido', detail: 'Esse tipo de conteúdo não entra no Aura Reader.' }
+  }
+  for (const w of GUARD_HARASS)
+    if (norm.includes(w)) return { ok: false, reason: 'assédio', detail: 'Mensagem de assédio/ameaça bloqueada pelo Aura Guard.' }
+  const links = raw.match(/https?:\/\/[^\s]+|www\.[^\s]+|\b[a-z0-9-]+\.(com|net|org|io|xyz|top|click|link)\b/gi) || []
+  const safeLink = l => /mangadex\.org|instagram\.com|wa\.me|aurareader|netlify\.app|pages\.dev/i.test(l)
+  if (links.some(l => !safeLink(l))) return { ok: false, reason: 'link suspeito', detail: 'Link externo bloqueado pelo Aura Guard pra tua segurança.' }
+  if (/(.)\1{14,}/.test(raw) || (raw.match(/!/g) || []).length > 12)
+    return { ok: false, reason: 'spam', detail: 'Parece spam. Escreve normal que passa.' }
+  const recent = JSON.parse(sessionStorage.getItem('aura-guard-recent') || '[]')
+  if (recent.filter(x => x === squashed).length >= 2)
+    return { ok: false, reason: 'spam repetido', detail: 'Você já mandou isso. Sem repetir, leitor.' }
+  recent.push(squashed); sessionStorage.setItem('aura-guard-recent', JSON.stringify(recent.slice(-8)))
+  return { ok: true }
+}
+async function guardCheck(text, context = 'mensagem') {
+  const g = auraGuard(text)
+  if (g.ok) return true
+  try {
+    await supabase.from('moderation_infractions').insert({ user_id: user.id, context, reason: g.reason, excerpt: String(text).slice(0, 200) })
+    const { count } = await supabase.from('moderation_infractions').select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id).gte('created_at', new Date(Date.now() - 864e5).toISOString())
+    if (count >= 5) toast('Aura Guard: muitas infrações. Você foi silenciado por 24h.', false)
+    else if (count >= 3) toast('Aura Guard: reincidência. Silenciado por 1h nos grupos/chat.', false)
+  } catch {}
+  await auraAlert('Aura Guard bloqueou', g.detail + ' Reincidência silencia (1h, depois 24h) e pode banir do grupo.')
+  return false
+}
+
+// ---------- Selos de conquista ----------
+const BADGE_DEFS = [
+  { id: 'vip', label: 'VIP', desc: 'Assinante VIP do Aura Reader', icon: 'crown', cls: 'gold', test: (p, s) => p.vip_until && new Date(p.vip_until) > new Date() },
+  { id: 'admin', label: 'Admin', desc: 'Equipe oficial do Aura Reader', icon: 'shield', cls: 'red', test: p => p.is_admin },
+  { id: 'founder', label: 'Fundador', desc: 'Entre os primeiros leitores do Aura Reader', icon: 'zap', cls: 'purple', test: (p, s) => s.founder },
+  { id: 'oneyear', label: '1 ano', desc: 'Um ano lendo no Aura Reader', icon: 'clock', cls: 'blue', test: p => p.created_at && Date.now() - new Date(p.created_at) > 365 * 864e5 },
+  { id: 'top', label: 'Top ranking', desc: 'Já ficou no top 3 do ranking mensal', icon: 'trophy', cls: 'gold', test: (p, s) => s.topRanking },
+  { id: 'voracious', label: 'Leitor voraz', desc: '10+ mangás completos lidos', icon: 'book', cls: 'green', test: (p, s) => (s.mangas || 0) >= 10 },
+  { id: 'streak', label: 'Sequência viva', desc: '7+ dias seguidos lendo', icon: 'trending', cls: 'orange', test: (p, s) => (s.streak || 0) >= 7 },
+  { id: 'medalist', label: 'Medalhista', desc: '50+ medalhas conquistadas', icon: 'medal', cls: 'pink', test: (p, s) => (s.medals || 0) >= 50 }
+]
+const badgesHtml = (p, s = {}) => BADGE_DEFS.filter(b => { try { return b.test(p, s) } catch { return false } })
+  .map(b => `<button class="achBadge ${b.cls}" title="${esc(b.label)} — ${esc(b.desc)}" onclick="auraAlert('${esc(b.label)}','${esc(b.desc)}')">${icon(b.icon, 14)}<span>${esc(b.label)}</span></button>`).join('')
+async function badgeStats(uid, stats) {
+  const out = { ...stats }
+  try {
+    const [{ data: awards }, { data: prof }] = await Promise.all([
+      supabase.from('ranking_awards').select('id').eq('user_id', uid).limit(1),
+      supabase.from('profiles').select('created_at').eq('id', uid).maybeSingle()
+    ])
+    out.topRanking = !!(awards && awards.length)
+    if (prof?.created_at) {
+      const { count } = await supabase.from('profiles').select('id', { count: 'exact', head: true }).lt('created_at', prof.created_at)
+      out.founder = (count || 0) < 100
+    }
+  } catch {}
+  return out
+}
+const earnedMedals = (stats, vip) => MEDALS.filter(m => stats[m.metric] >= m.goal && (!m.vip || vip))
+function medalShowcaseHtml(stats, vip, limit = 12) {
+  const got = earnedMedals(stats, vip)
+  if (!got.length) return `<div class="sectionHead"><span class="sectionIcon plain">${icon('medal', 20)}</span><h2>Vitrine de medalhas</h2></div><p class="muted">Nenhuma medalha conquistada ainda. Bora ler pra encher essa vitrine.</p>`
+  const shown = [...got].sort((a, b) => b.level - a.level).slice(0, limit)
+  return `<div class="sectionHead"><span class="sectionIcon plain">${icon('medal', 20)}</span><h2>Vitrine de medalhas</h2><span class="muted sectionNote">· ${got.length} conquistadas</span></div>
+  <div class="showcase">${shown.map(m => `<button class="showMedal" title="${esc(m.name)} — ${esc(m.character)}" onclick="auraAlert('${esc(m.name)}','${esc(m.character)} · ${esc(m.work)}. ${esc(m.description)}')">
+    <img loading="lazy" src="${esc(pageProxy(medalImage(m)))}" alt="${esc(m.character)}" onerror="this.src='/logo.webp'"/><small>${esc(m.character.split(' ').slice(-1)[0])}</small></button>`).join('')}</div>`
+}
+async function readingStatsFor(uid) {
+  const keep = user
+  try {
+    const [pages, chapters, mangaDone] = await Promise.all([
+      supabase.from('page_views').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('chapter_reads').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('manga_completions').select('id', { count: 'exact', head: true }).eq('user_id', uid)
+    ])
+    const { data: days } = await supabase.from('page_views').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(600)
+    const daySet = new Set((days || []).map(d => new Date(d.created_at).toDateString()))
+    let streak = 0; const cursor = new Date()
+    if (!daySet.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1)
+    while (daySet.has(cursor.toDateString())) { streak++; cursor.setDate(cursor.getDate() - 1) }
+    return { pages: pages.count || 0, chapters: chapters.count || 0, mangas: mangaDone.count || 0, monthMangas: 0, streak }
+  } catch { return { pages: 0, chapters: 0, mangas: 0, monthMangas: 0, streak: 0 } }
+}
+
+// ---------- Perfil público ----------
+window.openPublicProfile = id => { if (id === user.id) { go('profile'); return } publicUserId = id; view = 'publicProfile'; render() }
+async function vPublicProfile() {
+  const id = publicUserId
+  const { data: p } = await supabase.from('profiles')
+    .select('id,username,display_name,bio,avatar_url,banner_url,frame,name_color,avatar_animated,vip_until,is_admin,created_at')
+    .eq('id', id).maybeSingle()
+  if (!p) return `${backBtn("go('community')")}<p class="muted">Leitor não encontrado.</p>`
+  const vip = p.vip_until && new Date(p.vip_until) > new Date()
+  const [stats0, favsR, progR, followersR, followingR, followR] = await Promise.all([
+    readingStatsFor(id),
+    supabase.from('favorites').select('*').eq('user_id', id).limit(24),
+    supabase.from('progress').select('*').eq('user_id', id).order('updated_at', { ascending: false }).limit(24),
+    supabase.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
+    supabase.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', id),
+    supabase.from('follows').select('*').eq('follower_id', user.id).eq('following_id', id).maybeSingle()
+  ])
+  const stats = await badgeStats(id, stats0)
+  stats.medals = earnedMedals(stats, vip).length
+  const favs = favsR.data || [], prog = progR.data || []
+  const banner = p.banner_url || prog[0]?.cover_url || ''
+  const bannerGradient = banner.startsWith('gradient:') ? BANNER_GRADIENTS[banner.slice(9)] : ''
+  return `${backBtn("go('community')")}
+  <div class="profileBanner" ${bannerGradient ? `style="background:${bannerGradient}"` : ''}>${banner && !bannerGradient ? `<img src="${esc(imgSrc(banner))}" alt=""/>` : ''}<div class="bannerShade"></div></div>
+  <div class="profileMain">
+    <img class="profileAvatar ${frameClass(p)}" src="${esc(avatarSrc(p))}" alt=""/>
+    <div class="stats profileStats"><span><b>${prog.length}</b>obras</span><span><b>${followersR.count || 0}</b>seguidores</span><span><b>${followingR.count || 0}</b>seguindo</span></div>
+  </div>
+  <p class="displayName" ${p.name_color ? `style="color:${esc(p.name_color)}"` : ''}>${esc(p.display_name || p.username)}</p>
+  <p class="profileUserSub">@${esc(p.username)}</p>
+  <div class="achRow">${badgesHtml(p, stats)}</div>
+  <p class="profileBio">${esc(p.bio || 'ler sozinho nunca mais')}</p>
+  <p class="profileMeta"><span>${icon('medal', 15)} ${stats.medals} medalhas</span><span>${icon('book', 15)} ${stats.mangas} mangás completos</span><span>${icon('trending', 15)} ${stats.streak} dias seguidos</span></p>
+  <div class="row profileActions"><button class="btn grow ${followR.data ? 'ghost' : ''}" onclick="toggleFollow('${p.id}')">${followR.data ? 'Seguindo' : 'Seguir'}</button></div>
+  ${medalShowcaseHtml(stats, vip)}
+  <div class="sectionHead"><h2>Lendo</h2></div>
+  <div class="grid">${prog.map(progressCard).join('') || '<p class="muted">Nada por aqui ainda.</p>'}</div>
+  <div class="sectionHead"><h2>Favoritos</h2></div>
+  <div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('') || '<p class="muted">Sem favoritos públicos.</p>'}</div>`
+}
+
+// ---------- Grupos / comunidades ----------
+const GROUP_WORKS = ['Jujutsu Kaisen','One Piece','Solo Leveling','Demon Slayer','Blue Lock','Naruto','Chainsaw Man','Dragon Ball','Bleach','Attack on Titan','My Hero Academia','Black Clover','Death Note','Hunter x Hunter','Fairy Tail','Dandadan','Frieren','Spy x Family']
+async function myGroups() {
+  const { data } = await supabase.from('group_members').select('group_id,role').eq('user_id', user.id)
+  return data || []
+}
+async function vGroups() {
+  const mine = await myGroups()
+  const mineIds = new Set(mine.map(g => g.group_id))
+  let q = supabase.from('groups').select('*').order('created_at', { ascending: false }).limit(80)
+  const { data: groups } = await q
+  const { data: counts } = await supabase.from('group_members').select('group_id')
+  const countMap = {}
+  for (const c of counts || []) countMap[c.group_id] = (countMap[c.group_id] || 0) + 1
+  const query = groupQuery.toLowerCase()
+  const list = (groups || []).filter(g => !query || (g.name + ' ' + (g.work || '')).toLowerCase().includes(query))
+  return `<p class="muted">Grupos por obra pra conversar com quem lê o mesmo que você. Grátis: até <b>3 grupos</b>. VIP: ilimitado. Você está em <b>${mine.length}</b>.</p>
+  <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input placeholder="Buscar grupo ou obra (ex.: Jujutsu Kaisen)" value="${esc(groupQuery)}" oninput="groupQuery=this.value;clearTimeout(window._gqT);window._gqT=setTimeout(render,450)"/></div>
+  <button class="btn" style="width:100%;margin:12px 0" onclick="createGroup()">${icon('users', 17)} Criar grupo</button>
+  ${list.map(g => `<div class="panel row person">
+    <img class="avatar" style="width:52px;height:52px;border-radius:16px" src="${esc(g.cover_url || '/logo.webp')}" alt=""/>
+    <b class="personName"><span class="uName">${esc(g.name)}</span><small class="muted" style="display:block">${esc(g.work || 'Comunidade')} · ${countMap[g.id] || 0} membros</small></b>
+    ${mineIds.has(g.id)
+      ? `<button class="btn small" onclick="openGroup('${g.id}')">Abrir</button>`
+      : `<button class="btn small ghost" onclick="joinGroup('${g.id}')">Entrar</button>`}
+  </div>`).join('') || '<p class="muted">Nenhum grupo ainda. Cria o primeiro da tua obra favorita.</p>'}`
+}
+window.groupQuery = ''
+Object.defineProperty(window, 'groupQuery', { get: () => groupQuery, set: v => groupQuery = v })
+window.createGroup = async () => {
+  if (!profile?.birth_date) { await auraAlert('Confirma tua idade', 'Pra criar grupo, confirma tua data de nascimento no perfil (idade mínima: 15 anos).'); go('settings'); return }
+  const mine = await myGroups()
+  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você participa de até 3 grupos. VIP é ilimitado e ativa na hora pelo Pix.'); go('vip'); return }
+  const name = await auraModal({ title: 'Criar grupo', body: 'Nome do grupo (ex.: Fãs de Jujutsu Kaisen):', input: { placeholder: 'Nome do grupo' }, okText: 'Continuar', cancelText: 'Cancelar' })
+  if (!name?.trim()) return
+  if (!await guardCheck(name, 'grupo')) return
+  const work = await auraModal({ title: 'Qual obra?', body: 'Obra do grupo (ex.: ' + GROUP_WORKS.slice(0, 4).join(', ') + '):', input: { placeholder: 'Jujutsu Kaisen' }, okText: 'Criar', cancelText: 'Cancelar' })
+  if (work === null) return
+  const cover = WORK_COVERS[work?.trim()] || ''
+  const { data: g, error } = await supabase.from('groups')
+    .insert({ name: name.trim(), work: (work || '').trim(), cover_url: cover, owner_id: user.id }).select().single()
+  if (error) { toast(dbErr(error, 'Não criou o grupo agora.')); return }
+  const { error: e2 } = await supabase.from('group_members').insert({ group_id: g.id, user_id: user.id, role: 'owner' })
+  if (e2) { toast(dbErr(e2, 'Grupo criado, mas não entrou nele.')); return }
+  toast('Grupo criado!', true); openGroup(g.id)
+}
+window.joinGroup = async id => {
+  const mine = await myGroups()
+  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você participa de até 3 grupos. VIP é ilimitado.'); go('vip'); return }
+  const { error } = await supabase.from('group_members').insert({ group_id: id, user_id: user.id, role: 'member' })
+  if (error) { toast(dbErr(error, 'Não entrou no grupo agora.')); return }
+  toast('Você entrou no grupo!', true); openGroup(id)
+}
+window.openGroup = id => { currentGroupId = id; view = 'group'; render() }
+async function vGroup() {
+  const id = currentGroupId
+  const { data: g } = await supabase.from('groups').select('*').eq('id', id).maybeSingle()
+  if (!g) return `${backBtn("go('community')")}<p class="muted">Grupo não encontrado.</p>`
+  const { data: members } = await supabase.from('group_members')
+    .select('user_id,role,profiles(username,display_name,avatar_url,vip_until,is_admin)').eq('group_id', id)
+  const me = (members || []).find(m => m.user_id === user.id)
+  const { data: msgs } = await supabase.from('group_messages')
+    .select('*,profiles(username,avatar_url,vip_until,is_admin)').eq('group_id', id)
+    .order('created_at', { ascending: false }).limit(80)
+  const canMod = me && ['owner','moderator'].includes(me.role)
+  return `${backBtn("go('community')")}
+  <div class="pageHead"><span class="pageIcon">${icon('users', 26)}</span><h1>${esc(g.name)}</h1></div>
+  <p class="pageSub">${esc(g.work || 'Comunidade')} · ${(members || []).length} membros${me ? ' · você é ' + (me.role === 'owner' ? 'dono' : me.role === 'moderator' ? 'moderador' : 'membro') : ''}</p>
+  <div class="row" style="gap:10px;margin:10px 0">
+    ${me ? `<button class="btn ghost small" onclick="leaveGroup('${g.id}')">Sair do grupo</button>` : `<button class="btn small" onclick="joinGroup('${g.id}')">Entrar no grupo</button>`}
+  </div>
+  <div class="sectionHead"><h2>Membros</h2></div>
+  <div class="memberRow">${(members || []).map(m => `<button class="memberChip" onclick="openPublicProfile('${m.user_id}')">
+    <img src="${esc(avatarSrc(m.profiles))}" alt=""/><span>@${esc(m.profiles?.username || 'leitor')}${m.role !== 'member' ? ` <small>${m.role === 'owner' ? 'dono' : 'mod'}</small>` : ''}</span></button>`).join('')}</div>
+  <div class="sectionHead"><h2>Chat do grupo</h2></div>
+  ${me ? `<div class="panel"><textarea id="groupMsg" placeholder="Mensagem pro grupo... (Aura Guard ativo)"></textarea><br>
+    <button class="btn" onclick="sendGroupMsg('${g.id}')">Enviar</button></div>`
+    : '<p class="muted">Entra no grupo pra conversar.</p>'}
+  ${(msgs || []).map(m => `<div class="panel groupMsg">
+    <div class="row" style="align-items:center;gap:10px">
+      <img class="avatar" style="width:38px;height:38px" src="${esc(avatarSrc(m.profiles))}" alt=""/>
+      <b><button class="linkBtn" onclick="openPublicProfile('${m.user_id}')">@${esc(m.profiles?.username || 'leitor')}</button>
+      ${badgesHtml(m.profiles || {}, {})}</b>
+      <div class="sp"></div>
+      ${m.user_id !== user.id ? `<button class="linkBtn" onclick="reportMsg('${m.id}','${g.id}')">Denunciar</button>` : ''}
+      ${(m.user_id === user.id || canMod) ? `<button class="linkBtn" onclick="deleteGroupMsg('${m.id}')">Apagar</button>` : ''}
+    </div><p>${esc(m.body)}</p></div>`).join('') || '<p class="muted">Sem mensagens ainda. Puxa o assunto, leitor.</p>'}`
+}
+window.sendGroupMsg = async id => {
+  const body = $('#groupMsg').value.trim(); if (!body) return
+  if (!await guardCheck(body, 'grupo')) return
+  const { error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body })
+  if (error) { toast(/silenciado|muted|proibido|guard/i.test(error.message) ? 'Aura Guard: você está silenciado ou a mensagem foi bloqueada.' : dbErr(error, 'Não enviou agora.')); return }
+  render()
+}
+window.deleteGroupMsg = async id => {
+  const { error } = await supabase.from('group_messages').delete().eq('id', id)
+  if (error) { toast(dbErr(error, 'Não apagou agora.')); return }
+  toast('Mensagem apagada', true); render()
+}
+window.reportMsg = async (msgId, groupId) => {
+  const reason = await auraModal({ title: 'Denunciar mensagem', body: 'Motivo (vai pra fila do admin):', input: { placeholder: 'Spam, assédio, link suspeito...' }, okText: 'Denunciar', cancelText: 'Cancelar' })
+  if (!reason?.trim()) return
+  const { error } = await supabase.from('message_reports').insert({ reporter_id: user.id, message_id: msgId, group_id: groupId, reason: reason.trim() })
+  toast(error ? dbErr(error, 'Não denunciou agora.') : 'Denúncia enviada pro admin. Valeu por cuidar da comunidade.', !error)
+}
+window.leaveGroup = async id => {
+  const ok = await auraModal({ title: 'Sair do grupo?', body: 'Você pode entrar de novo depois.', okText: 'Sair', cancelText: 'Ficar', danger: true })
+  if (!ok) return
+  await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', user.id)
+  toast('Você saiu do grupo', true); go('community')
+}
+
+// ---------- Idade mínima 15 ----------
+const ageFrom = birth => { const b = new Date(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a }
+window.confirmAge = async () => {
+  const birth = $('#birthDate')?.value
+  if (!birth) { toast('Coloca tua data de nascimento.'); return }
+  if (ageFrom(birth) < 15) { await auraAlert('Idade mínima: 15 anos', 'O Aura Reader é pra maiores de 15 anos. Conta e grupos ficam bloqueados até lá.'); return }
+  const { error } = await supabase.from('profiles').update({ birth_date: birth }).eq('id', user.id)
+  if (error) { toast(dbErr(error, 'Não salvou agora.')); return }
+  profile.birth_date = birth; toast('Idade confirmada!', true); render()
 }
 
 // ---------- Boot ----------

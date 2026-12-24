@@ -173,3 +173,27 @@ badge" (some só naquele navegador).
 - VIP Pix: QR na tela, polling 3s e webhook `mp-webhook` (configurar a
   URL no painel do Mercado Pago) ativando na hora. Sem
   `MERCADO_PAGO_ACCESS_TOKEN`, tela mostra "Pagamento em ativação".
+
+## Cloudflare Pages (sem selo "Powered by Netlify")
+
+O mesmo repo roda nos dois hosts em paralelo. O frontend chama `/api/*`:
+no Cloudflare são as Pages Functions em `functions/api/`; no Netlify um
+redirect em `netlify.toml` manda `/api/*` para `/.netlify/functions/*`.
+
+1. dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git**
+   → repositório **aurareaderofc/aura-reader**, branch `main`.
+2. Project name: `aurareader` (endereço fica `aurareader.pages.dev`).
+3. Build settings: framework **None**, build command `npm run build`,
+   build output directory `dist`, root directory `/`.
+4. **Settings → Variables and secrets** (Production e Preview), mesmas do Netlify:
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`,
+   `SUPABASE_SERVICE_ROLE_KEY` (secret), `BREVO_API_KEY` (secret),
+   `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `RANKING_CRON_SECRET` (secret),
+   `MERCADO_PAGO_ACCESS_TOKEN` (secret, quando tiver) e opcional `SITE_URL`
+   (ex.: `https://aurareader.pages.dev`, usado no webhook do Mercado Pago).
+5. Deploy. Depois: Supabase → Authentication → URL Configuration: adicionar
+   `https://aurareader.pages.dev` em Site URL/Redirect URLs; Mercado Pago:
+   webhook `https://aurareader.pages.dev/api/mp-webhook`.
+6. Ranking mensal: Pages não tem cron. Manter o agendado do Netlify ou
+   disparar dia 1 via cron externo: `POST /api/ranking-prize` com header
+   `x-cron-secret`. Idempotente, rodar nos dois não premia duas vezes.
