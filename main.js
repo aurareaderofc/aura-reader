@@ -14,6 +14,13 @@ let medalFilter = 'all', medalShown = 60, medalQuery = ''
 let heroIdx = 0, homeData = null, searchState = { q: '', type: 'all', genre: 'all', sort: 'followed', onlyPT: true, total: 0, list: null }, profileTab = 'grid', communityQuery = ''
 const isVip = () => profile?.vip_until && new Date(profile.vip_until) > new Date()
 const isAdmin = () => !!profile?.is_admin
+const SUPPORT_EMAIL = 'aurareaderofc@gmail.com'
+const SUPPORT_WHATS = '(21) 99925-6736'
+const SUPPORT_WHATS_LINK = 'https://wa.me/5521999256736?text=' + encodeURIComponent('Oi! Preciso de ajuda no Aura Reader.')
+const supportCards = () => `<div class="supportGrid">
+  <a class="supportCard" href="mailto:${SUPPORT_EMAIL}">${icon('mail', 22)}<span><b>E-mail</b><small>${SUPPORT_EMAIL}</small></span></a>
+  <a class="supportCard whats" href="${SUPPORT_WHATS_LINK}" target="_blank" rel="noopener">${icon('message', 22)}<span><b>WhatsApp</b><small>${SUPPORT_WHATS}</small></span></a>
+</div>`
 
 setTimeout(() => { const s = $('#splash'); if (s) { s.style.opacity = 0; setTimeout(() => s.remove(), 550) } }, 1700)
 
@@ -1366,8 +1373,9 @@ async function vAbout() {
     <p style="line-height:1.65;text-align:left">Quem faz: <b>@aurareaderofc</b>, criador oficial do app. Segue a gente no Instagram pra novidade, capítulo novo e bastidor.</p>
     <div class="row" style="justify-content:center;margin-top:18px">
       <a class="btn" style="text-decoration:none" href="https://www.instagram.com/aurareaderofc" target="_blank" rel="noopener">Instagram @aurareaderofc</a>
-      <a class="btn ghost" style="text-decoration:none" href="mailto:aurareaderofc@gmail.com">aurareaderofc@gmail.com</a>
     </div>
+    <h3 class="settingsLabel" style="text-align:left;margin-top:24px">FALA COM A GENTE</h3>
+    ${supportCards()}
     <p class="muted" style="font-size:13px;margin-top:20px">Versão web · Feito no Brasil</p>
   </section>`
 }
@@ -1385,6 +1393,10 @@ async function vSupport() {
     ['Como ganho VIP grátis no ranking?', 'Lendo 50 mangás completos no mês. Top 3 ganha 30, 15 e 7 dias de VIP na virada do mês.']
   ]
   return `${menuHead('Suporte')}
+  <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('message', 20)}</span> Fala com a gente</h2>
+    <p class="muted" style="margin-top:0">Suporte oficial do Aura Reader. Chama no e-mail ou no WhatsApp que a gente responde.</p>
+    ${supportCards()}
+  </section>
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('help', 20)}</span> Ajuda rápida</h2>
     ${faq.map(([q, a]) => `<div class="prefRow"><div class="prefTxt"><b>${q}</b><small>${a}</small></div></div>`).join('')}
   </section>
@@ -1394,7 +1406,7 @@ async function vSupport() {
     <label style="display:block;margin-top:16px">Conta o que aconteceu</label>
     <textarea id="ticketBody" rows="4" placeholder="Ex.: One Piece capítulo 1191 não abre, fica carregando..."></textarea>
     <button class="btn" style="margin-top:16px" onclick="sendTicket()">Enviar chamado</button>
-    <p class="muted" style="font-size:13.5px">Ou chama direto: <a href="mailto:aurareaderofc@gmail.com">aurareaderofc@gmail.com</a> · Instagram <a href="https://www.instagram.com/aurareaderofc" target="_blank" rel="noopener">@aurareaderofc</a></p>
+    <p class="muted" style="font-size:13.5px">Ou chama direto: <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> · WhatsApp <a href="${SUPPORT_WHATS_LINK}" target="_blank" rel="noopener">${SUPPORT_WHATS}</a> · Instagram <a href="https://www.instagram.com/aurareaderofc" target="_blank" rel="noopener">@aurareaderofc</a></p>
     ${tickets.length ? `<hr class="settingsHr"/><h3 class="settingsLabel">TEUS CHAMADOS</h3>
       ${tickets.map(t => `<div class="notifItem"><span class="notifDot ${t.status === 'open' ? '' : 'read'}"></span>
         <div><b>${esc(t.subject)}</b><p class="muted" style="margin:3px 0">${esc(t.body)}</p>
@@ -1626,32 +1638,129 @@ window.readPrivate = async chapterId => {
 }
 
 // ---------- Painel admin (aba separada do perfil) ----------
+let adminQuery = ''
+const vipActive = u => !!(u?.vip_until && new Date(u.vip_until) > new Date())
+const fmtDate = d => d ? new Date(d).toLocaleDateString('pt-BR') : '—'
 async function vAdmin() {
   if (!isAdmin()) return '<div class="panel">Só o dono entra aqui.</div>'
   const [{ data: users }, { data: members }, { data: works }] = await Promise.all([
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(50),
+    supabase.from('profiles').select('id,username,display_name,email,avatar_url,is_admin,vip_until,created_at').order('created_at', { ascending: false }).limit(200),
     supabase.from('library_members').select('*'),
     supabase.from('library_works').select('*').order('created_at', { ascending: false })
   ])
+  const list = users || [], mems = members || []
+  const memberEmails = new Set(mems.map(m => (m.email || '').toLowerCase()))
+  const memberIds = new Set(mems.map(m => m.user_id).filter(Boolean))
+  const inLibrary = u => u.is_admin || memberIds.has(u.id) || memberEmails.has((u.email || '').toLowerCase())
+  const vipCount = list.filter(vipActive).length
+  const userCard = u => {
+    const vip = vipActive(u), lib = inLibrary(u), owner = (u.email || '').toLowerCase() === SUPPORT_EMAIL
+    const search = `@${u.username || ''} ${u.display_name || ''} ${u.email || ''}`.toLowerCase()
+    return `<article class="adminUser" data-search="${esc(search)}">
+      <div class="adminUserHead">
+        <img class="avatar" src="${esc(u.avatar_url || '/logo.webp')}" alt=""/>
+        <div class="adminUserInfo">
+          <b>@${esc(u.username || 'leitor')}${u.display_name ? ` <span class="muted">· ${esc(u.display_name)}</span>` : ''}</b>
+          <small>${esc(u.email || 'sem e-mail')}</small>
+          <div class="adminBadges">
+            ${u.is_admin ? '<span class="badge big">ADMIN</span>' : ''}
+            ${vip ? `<span class="badge big">VIP até ${fmtDate(u.vip_until)}</span>` : '<span class="adminBadgeOff">Sem VIP</span>'}
+            ${lib ? '<span class="adminBadgeLib">Biblioteca privada</span>' : '<span class="adminBadgeOff">Sem biblioteca</span>'}
+          </div>
+        </div>
+      </div>
+      <div class="adminActions">
+        <button class="btn small" onclick="grantVip('${u.id}',30)">${icon('crown', 15)} VIP 30 dias</button>
+        <button class="btn small" onclick="grantVip('${u.id}',365)">${icon('crown', 15)} VIP 1 ano</button>
+        ${vip && !owner ? `<button class="btn ghost small" onclick="revokeVip('${u.id}','@${esc(u.username || '')}')">Tirar VIP</button>` : ''}
+        ${owner ? '' : lib
+          ? `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || '')}',false)">Remover da biblioteca</button>`
+          : `<button class="btn ghost small" onclick="toggleLibrary('${u.id}','${esc(u.email || '')}',true)">Autorizar biblioteca</button>`}
+      </div>
+    </article>`
+  }
   return `<h1>Painel admin</h1>
-  <div class="panel"><h3>Nossa biblioteca — autorizar conta</h3><p class="muted">Só e-mails autorizados aqui enxergam a biblioteca privada. Ninguém mais vê, nem na pesquisa.</p>
-  <div class="search"><input id="memberEmail" placeholder="e-mail dela/dele"/><button class="btn" onclick="addMember()">Autorizar</button></div>
-  ${(members || []).map(m => `<p>🔒 ${esc(m.email)} <button class="chip" onclick="removeMember('${m.id}')">remover</button></p>`).join('')}</div>
-  <div class="panel"><h3>Enviar obra em PDF</h3><input id="workTitle" placeholder="Título da obra"/><br><br><input id="workGenre" placeholder="Gênero"/><br><br>
+  <p class="muted" style="margin-top:-6px">Dá VIP pra quem pagou por fora, tira de quem não pagou e autoriza a biblioteca privada. Salva na hora no banco.</p>
+  <div class="adminStats">
+    <div><b>${list.length}</b><small>usuários</small></div>
+    <div><b>${vipCount}</b><small>VIP ativos</small></div>
+    <div><b>${mems.length}</b><small>na biblioteca</small></div>
+  </div>
+  <section class="panel"><h3>${icon('crown', 19)} Usuários e VIP</h3>
+    <div class="search"><input id="adminSearch" placeholder="Buscar por @, nome ou e-mail..." value="${esc(adminQuery)}" oninput="filterAdminUsers(this.value)"/></div>
+    <div id="adminUsers">${list.map(userCard).join('') || '<p class="muted">Nenhum usuário ainda.</p>'}</div>
+    <p class="muted" id="adminNoResult" style="display:none">Ninguém encontrado com essa busca.</p>
+  </section>
+  <section class="panel"><h3>${icon('shield', 19)} Nossa biblioteca — autorizar por e-mail</h3>
+    <p class="muted">Só contas autorizadas enxergam a biblioteca privada. Também dá pra autorizar direto no card do usuário aqui em cima.</p>
+    <div class="search"><input id="memberEmail" placeholder="e-mail dela/dele"/><button class="btn" onclick="addMember()">Autorizar</button></div>
+    ${mems.map(m => `<div class="adminMember"><span>${icon('shield', 16)} ${esc(m.email)}</span><button class="chip" onclick="removeMember('${m.id}')">remover</button></div>`).join('') || '<p class="muted">Ninguém autorizado ainda.</p>'}
+  </section>
+  <section class="panel"><h3>Enviar obra em PDF</h3><input id="workTitle" placeholder="Título da obra"/><br><br><input id="workGenre" placeholder="Gênero"/><br><br>
   <label>PDFs dos capítulos (vários de uma vez, em ordem)</label><input id="pdfs" type="file" accept="application/pdf" multiple/><br><br>
-  <button class="btn" onclick="uploadPdfs()">Enviar e publicar na biblioteca privada</button><p id="upMsg"></p></div>
-  <div class="panel"><h3>Obras da biblioteca</h3>${(works || []).map(w => `<p><b>${esc(w.title)}</b> <button class="chip" onclick="deleteWork('${w.id}')">apagar</button></p>`).join('') || '<p class="muted">Nenhuma ainda.</p>'}</div>
-  <div class="panel"><h3>Usuários</h3>${(users || []).map(u => `<p>@${esc(u.username)} — ${esc(u.email)} ${u.vip_until && new Date(u.vip_until) > new Date() ? '<span class="chip on">VIP</span>' : ''} <button class="chip" onclick="grantVip('${u.id}')">dar VIP 30d</button></p>`).join('')}</div>`
+  <button class="btn" onclick="uploadPdfs()">Enviar e publicar na biblioteca privada</button><p id="upMsg"></p></section>
+  <section class="panel"><h3>Obras da biblioteca</h3>${(works || []).map(w => `<p><b>${esc(w.title)}</b> <button class="chip" onclick="deleteWork('${w.id}')">apagar</button></p>`).join('') || '<p class="muted">Nenhuma ainda.</p>'}</section>`
+}
+window.filterAdminUsers = q => {
+  adminQuery = q
+  const needle = q.trim().toLowerCase().replace(/^@/, '')
+  let visible = 0
+  document.querySelectorAll('#adminUsers .adminUser').forEach(card => {
+    const show = !needle || card.dataset.search.includes(needle)
+    card.style.display = show ? '' : 'none'
+    if (show) visible++
+  })
+  const empty = $('#adminNoResult'); if (empty) empty.style.display = visible ? 'none' : ''
+}
+async function notifyUser(userId, title, body) {
+  try { await supabase.from('notifications').insert({ user_id: userId, title, body }) } catch {}
+}
+window.grantVip = async (id, days) => {
+  const { data: target, error: readErr } = await supabase.from('profiles').select('username,vip_until').eq('id', id).maybeSingle()
+  if (readErr || !target) { toast(dbErr(readErr, 'Não achei esse usuário.')); return }
+  const base = Math.max(Date.now(), target.vip_until ? new Date(target.vip_until).getTime() : 0)
+  const until = new Date(base + days * 864e5).toISOString()
+  const { data, error } = await supabase.from('profiles').update({ vip_until: until }).eq('id', id).select('id')
+  if (error || !data?.length) { toast(dbErr(error, 'Não salvou o VIP. Roda o schema.sql atualizado no Supabase.')); return }
+  await notifyUser(id, 'VIP ativado!', `Teu VIP Aura Reader tá ativo até ${fmtDate(until)}. Sem anúncios e com tudo liberado.`)
+  toast(`VIP de @${target.username} ativo até ${fmtDate(until)}!`, true)
+  render()
+}
+window.revokeVip = async (id, label) => {
+  if (!await auraConfirm('Tirar o VIP?', `${label} volta pro plano grátis agora.`, 'Tirar VIP')) return
+  const { data, error } = await supabase.from('profiles').update({ vip_until: null }).eq('id', id).select('id')
+  if (error || !data?.length) { toast(dbErr(error, 'Não consegui tirar o VIP.')); return }
+  await notifyUser(id, 'VIP encerrado', 'Teu VIP Aura Reader foi encerrado. Qualquer dúvida, chama o suporte.')
+  toast(`VIP de ${label} removido.`, true)
+  render()
+}
+window.toggleLibrary = async (id, email, authorize) => {
+  if (authorize) {
+    const { error } = await supabase.from('library_members').insert({ email: email.toLowerCase(), user_id: id })
+    if (error && !/duplicate|unique/i.test(error.message || '')) { toast(dbErr(error, 'Não autorizou a biblioteca.')); return }
+    await notifyUser(id, 'Biblioteca privada liberada', 'O dono te autorizou na Nossa biblioteca. Ela aparece no menu do teu perfil.')
+    toast('Biblioteca privada autorizada!', true)
+  } else {
+    const { error } = await supabase.from('library_members').delete().or(`user_id.eq.${id},email.eq.${email.toLowerCase()}`)
+    if (error) { toast(dbErr(error, 'Não removeu da biblioteca.')); return }
+    toast('Removido da biblioteca privada.', true)
+  }
+  render()
 }
 window.addMember = async () => {
-  const email = $('#memberEmail').value.trim().toLowerCase(); if (!email) return
+  const email = $('#memberEmail').value.trim().toLowerCase(); if (!email) { toast('Digita o e-mail pra autorizar.'); return }
   const { data: p } = await supabase.from('profiles').select('id').eq('email', email).maybeSingle()
   const { error } = await supabase.from('library_members').insert({ email, user_id: p?.id || null })
-  if (error) toast(dbErr(error)); render()
+  if (error) { toast(/duplicate|unique/i.test(error.message || '') ? 'Esse e-mail já tá autorizado.' : dbErr(error)); return }
+  toast('Biblioteca autorizada pra ' + email, true)
+  render()
 }
-window.removeMember = async id => { await supabase.from('library_members').delete().eq('id', id); render() }
+window.removeMember = async id => {
+  const { error } = await supabase.from('library_members').delete().eq('id', id)
+  if (error) { toast(dbErr(error)); return }
+  toast('Autorização removida.', true); render()
+}
 window.deleteWork = async id => { if (await auraConfirm('Apagar obra?', 'Apagar essa obra da biblioteca privada?', 'Apagar')) { await supabase.from('library_works').delete().eq('id', id); render() } }
-window.grantVip = async id => { await supabase.from('profiles').update({ vip_until: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('id', id); render() }
 window.uploadPdfs = async () => {
   const msg = $('#upMsg'), files = [...$('#pdfs').files], title = $('#workTitle').value.trim()
   if (!title || !files.length) { msg.textContent = 'Coloca o título e escolhe os PDFs.'; return }

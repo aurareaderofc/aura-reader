@@ -490,3 +490,33 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 @keyframes fadeIn{from{opacity:0}}
 .medal.locked{opacity:1}.medal.locked .medalArt img{filter:saturate(1.05)}
 .medalArt{width:88px;height:88px;flex-basis:88px}
+
+/* Painel admin: usuários, VIP e biblioteca */
+.adminStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.adminStats>div{background:var(--surface,#141011);border:1px solid var(--line2,#2a1d20);border-radius:20px;padding:18px 10px;text-align:center}
+.adminStats b{display:block;font-size:28px;font-weight:900;color:#fff}
+.adminStats small{color:var(--sub,#b9a9a9);font-size:12.5px}
+.adminUser{background:#0a0607;border:1px solid var(--line2,#2a1d20);border-radius:20px;padding:18px;margin:14px 0}
+.adminUserHead{display:flex;gap:14px;align-items:center}
+.adminUserHead .avatar{width:54px;height:54px;border-radius:50%;object-fit:cover;flex:0 0 auto;border:2px solid rgba(255,30,45,.5)}
+.adminUserInfo{min-width:0}.adminUserInfo b{display:block;font-size:16.5px;overflow-wrap:anywhere}
+.adminUserInfo small{display:block;color:var(--sub,#b9a9a9);margin:3px 0 9px;overflow-wrap:anywhere}
+.adminBadges{display:flex;gap:7px;flex-wrap:wrap}
+.adminBadgeOff,.adminBadgeLib{display:inline-flex;align-items:center;border-radius:99px;padding:3px 9px;font-size:10.5px;font-weight:800;letter-spacing:.03em}
+.adminBadgeOff{background:#1d1a1b;color:#9b8f8f;border:1px solid #2e2628}
+.adminBadgeLib{background:rgba(255,30,45,.14);color:#ff8a8a;border:1px solid rgba(255,30,45,.45)}
+.adminActions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+.adminActions .btn{display:inline-flex;align-items:center;gap:6px;border-radius:99px}
+.adminMember{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 2px;border-top:1px solid var(--line2,#2a1d20)}
+.adminMember span{display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.panel h3{display:flex;align-items:center;gap:9px}
+
+/* Suporte: e-mail e WhatsApp */
+.supportGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.supportCard{display:flex;align-items:center;gap:12px;background:#0a0607;border:1px solid rgba(255,30,45,.4);border-radius:18px;padding:16px;color:#fff;text-decoration:none;min-width:0}
+.supportCard.whats{border-color:rgba(34,197,94,.45)}
+.supportCard .ic{flex:0 0 auto;color:var(--red2,#ff1e2d)}
+.supportCard.whats .ic{color:#22c55e}
+.supportCard b{display:block;font-size:15px}
+.supportCard small{display:block;color:var(--sub,#b9a9a9);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+@media(max-width:430px){.supportGrid{grid-template-columns:1fr}.adminStats b{font-size:24px}}

@@ -391,3 +391,54 @@ update public.profiles
        vip_until = greatest(coalesce(vip_until, '2099-12-31'::timestamptz),
                             '2099-12-31'::timestamptz)
  where lower(email) = 'aurareaderofc@gmail.com';
+
+-- =====================================================================
+-- PAINEL ADMIN 2026-12-24 — dar/tirar VIP, biblioteca, anti-auto-VIP.
+-- Rodar de novo no SQL Editor (idempotente). Sem isso o painel não salva.
+-- =====================================================================
+
+-- Admin atualiza qualquer perfil (VIP de outra pessoa); dono da conta
+-- atualiza o próprio. WITH CHECK fecha a porta de trocar o id.
+drop policy if exists "profiles update own or admin" on public.profiles;
+create policy "profiles update own or admin" on public.profiles
+  for update using (id = auth.uid() or public.is_admin())
+  with check (id = auth.uid() or public.is_admin());
+
+-- Ninguém se dá VIP/admin sozinho: só admin logado ou servidor
+-- (service role / função, auth.uid() nulo) muda is_admin/vip_until.
+create or replace function public.guard_profile_privileges() returns trigger
+language plpgsql security definer as $$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if tg_op = 'INSERT' then
+      new.is_admin := false;
+      new.vip_until := null;
+    else
+      new.is_admin := old.is_admin;
+      new.vip_until := old.vip_until;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_guard_profile_privileges on public.profiles;
+create trigger trg_guard_profile_privileges before insert or update
+  on public.profiles for each row execute function public.guard_profile_privileges();
+-- trg_promote_owner (dono aurareaderofc@gmail.com) roda depois e
+-- continua promovendo o dono a admin + VIP 2099.
+
+-- Biblioteca privada: um e-mail autorizado uma vez só.
+create unique index if not exists library_members_email_unique
+  on public.library_members (lower(email));
+
+-- Admin avisa o usuário quando ganha/perde VIP ou biblioteca;
+-- usuário continua só lendo/marcando as próprias notificações.
+drop policy if exists "notifications own" on public.notifications;
+create policy "notifications own" on public.notifications
+  for all using (user_id = auth.uid())
+  with check (user_id = auth.uid() or public.is_admin());
+
+grant select, insert, update, delete on public.profiles,
+  public.library_members, public.notifications to authenticated;
+grant all on public.profiles, public.library_members,
+  public.notifications to service_role;
+revoke insert, update, delete on public.library_members from anon;
