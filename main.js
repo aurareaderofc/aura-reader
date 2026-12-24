@@ -460,7 +460,6 @@ function adHtml() {
 }
 function shell(inner) {
   const tabs = [['home','home','Início'],['search','search','Buscar'],['library','library','Biblioteca'],['community','users','Comunidade'],['profile','user','Perfil']]
-  if (isLibraryMember) tabs.splice(3, 0, ['private','lock','Privada'])
   const avatar = avatarSrc(profile)
   return `<header class="top"><img class="topLogo" src="/logo.webp" alt=""/><b class="brand">AURA <span>READER</span></b><div class="sp"></div>
     <button class="vipPill" onclick="go('vip')">${icon('crown', 16)}${isVip() ? 'VIP ativo' : 'VIP'}</button>
@@ -630,21 +629,16 @@ async function vHome() {
   const prog = await db.progress()
   const heroes = homeData.trending.slice(0, 5)
   clearInterval(window._heroTimer)
-  if (heroes.length > 1 && view === 'home') window._heroTimer = setInterval(() => { if (view !== 'home') { clearInterval(window._heroTimer); return } heroIdx = (heroIdx + 1) % heroes.length; render() }, 6000)
+  window._heroes = heroes
+  if (heroes.length > 1 && view === 'home') window._heroTimer = setInterval(() => {
+    if (view !== 'home' || !document.querySelector('.heroCard')) { clearInterval(window._heroTimer); return }
+    heroIdx = (heroIdx + 1) % heroes.length
+    swapHero(heroIdx)
+  }, 6000)
   const hero = heroes[Math.min(heroIdx, heroes.length - 1)]
   const chips = [['Mangá','manga'],['Manhwa','manhwa'],['Manhua','manhua'],['Romance','romance']]
   return `
-  ${hero ? `<section class="heroCard">
-    <img class="heroBg" src="${coverUrl(hero)}" alt=""/>
-    <div class="heroShade"></div>
-    <div class="heroBody">
-      <p class="heroGenres">${esc(genresOf(hero, 5).join(' · ').toUpperCase())}</p>
-      <h1>${esc(titleOf(hero))}</h1>
-      <p class="heroDesc">${esc(descOf(hero).slice(0, 180))}${descOf(hero).length > 180 ? '...' : ''}</p>
-      <button class="btn heroBtn" onclick="openManga('${hero.id}')">${icon('play', 16)} Ler agora, no app</button>
-      <button class="btn heroGhost" onclick="go('search')">${icon('grid', 16)} Catálogo completo</button>
-      <div class="heroDots">${heroes.map((_, i) => `<button class="${i === heroIdx ? 'on' : ''}" onclick="heroIdx=${i};render()" aria-label="Destaque ${i + 1}"></button>`).join('')}</div>
-    </div></section>` : ''}
+  ${hero ? `<section class="heroCard">${heroCardHtml(hero)}</section>` : ''}
   <div class="typeChips">${chips.map(([label, t]) => `<button class="typeChip" onclick="quickType('${t}')">${icon(t === 'romance' ? 'heart' : 'library', 17)} ${label}</button>`).join('')}</div>
   ${await weeklyChallengeHtml()}
   ${prog.length ? `<div class="sectionHead"><span class="sectionIcon">${icon('clock', 20)}</span><h2>Continuar lendo</h2><div class="sp"></div><button class="seeAll" onclick="go('library')">Biblioteca</button></div>
@@ -652,6 +646,25 @@ async function vHome() {
   ${adHtml()}
   ${railHtml('Em alta agora', 'trending', homeData.trending)}
   ${railHtml('Capítulos recentes', 'clock', homeData.recent)}`
+}
+function heroCardHtml(hero) {
+  const heroes = window._heroes || [hero]
+  return `<img class="heroBg" src="${coverUrl(hero)}" alt=""/>
+    <div class="heroShade"></div>
+    <div class="heroBody">
+      <p class="heroGenres">${esc(genresOf(hero, 5).join(' · ').toUpperCase())}</p>
+      <h1>${esc(titleOf(hero))}</h1>
+      <p class="heroDesc">${esc(descOf(hero).slice(0, 180))}${descOf(hero).length > 180 ? '...' : ''}</p>
+      <button class="btn heroBtn" onclick="openManga('${hero.id}')">${icon('play', 16)} Ler agora, no app</button>
+      <button class="btn heroGhost" onclick="go('search')">${icon('grid', 16)} Catálogo completo</button>
+      <div class="heroDots">${heroes.map((_, i) => `<button class="${i === heroIdx ? 'on' : ''}" onclick="heroIdx=${i};swapHero(${i})" aria-label="Destaque ${i + 1}"></button>`).join('')}</div>
+    </div>`
+}
+window.swapHero = i => {
+  const el = document.querySelector('.heroCard'); const hero = (window._heroes || [])[i]
+  if (!el || !hero) return
+  el.classList.add('heroSwap')
+  setTimeout(() => { el.innerHTML = heroCardHtml(hero); el.classList.remove('heroSwap') }, 220)
 }
 window.heroIdx = 0
 Object.defineProperty(window, 'heroIdx', { get: () => heroIdx, set: v => heroIdx = v })
@@ -1286,7 +1299,6 @@ window.openProfileMenu = () => {
     ${item('trophy', 'Ranking do mês', '50 mangás completos · top 3 VIP grátis', "go('ranking')")}
     ${item('message', 'Chat VIP', 'Convites pra ler junto e dueto', "go('chat')")}
     ${item('heart', 'Quadro privado', 'Casal/amigo, com senha', "go('board')")}
-    ${isLibraryMember ? item('lock', 'Nossa biblioteca', 'Só contas autorizadas', "go('private')") : ''}
     ${item('crown', 'Assinatura VIP', isVip() ? 'VIP ativo' : 'R$ 9,90/mês · Pix no app', "go('vip')")}
     ${isAdmin() ? item('shield', 'Painel admin', 'Usuários e biblioteca privada', "go('admin')") : ''}
     <p class="menuSection">MAIS</p>
@@ -1662,10 +1674,10 @@ async function readingStats() {
   try {
     const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
     const [pages, chapters, mangaDone, monthDone] = await Promise.all([
-      supabase.from('page_views').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-      supabase.from('chapter_reads').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-      supabase.from('manga_completions').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-      supabase.from('manga_completions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('completed_at', monthStart.toISOString())
+      supabase.from('page_views').select('user_id', { count: 'exact', head: true }).eq('user_id', user.id),
+      supabase.from('chapter_reads').select('user_id', { count: 'exact', head: true }).eq('user_id', user.id),
+      supabase.from('manga_completions').select('user_id', { count: 'exact', head: true }).eq('user_id', user.id),
+      supabase.from('manga_completions').select('user_id', { count: 'exact', head: true }).eq('user_id', user.id).gte('completed_at', monthStart.toISOString())
     ])
     const { data: days } = await supabase.from('page_views').select('created_at').eq('user_id', user.id)
       .order('created_at', { ascending: false }).limit(600)
@@ -1673,8 +1685,13 @@ async function readingStats() {
     let streak = 0; const cursor = new Date()
     if (!daySet.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1)
     while (daySet.has(cursor.toDateString())) { streak++; cursor.setDate(cursor.getDate() - 1) }
+    let localPages = 0, localChapters = 0
+    try {
+      const all = JSON.parse(localStorage.getItem('aura-chapter-progress-' + user.id) || '{}')
+      for (const manga of Object.values(all)) for (const c of Object.values(manga)) { localPages += c.page || 0; if (c.pct >= 90) localChapters++ }
+    } catch {}
     return {
-      pages: pages.count || 0, chapters: chapters.count || 0,
+      pages: Math.max(pages.count || 0, localPages), chapters: Math.max(chapters.count || 0, localChapters),
       mangas: mangaDone.count || 0, monthMangas: monthDone.count || 0, streak
     }
   } catch { return { pages: 0, chapters: 0, mangas: 0, monthMangas: 0, streak: 0 } }
@@ -1692,7 +1709,7 @@ async function vMedals() {
   <div class="search"><input id="mq" placeholder="Pesquisar medalha, personagem ou obra..." value="${esc(medalQuery)}" oninput="medalQuery=this.value.toLowerCase();medalShown=60;render()"/></div>
   <div class="chips">${[['all','Todas'],['free','Grátis (300)'],['vip','VIP (700)'],['unlocked','Desbloqueadas']].map(([f,l]) => `<button class="chip ${medalFilter===f?'on':''}" onclick="medalFilter='${f}';medalShown=60;render()">${l}</button>`).join('')}</div>
   ${shown.map(m => { const got = unlocked(m); const pct = Math.min(100, Math.floor(stats[m.metric] / m.goal * 100)); return `<div class="panel medal ${got ? '' : 'locked'}">
-    <span class="medalArt" style="--hue:${m.hue}"><img loading="lazy" src="${esc(pageProxy(medalImage(m)))}" alt="${esc(m.character)}" onerror="this.src='/logo.webp'"/><small>${esc(m.character.split(' ').slice(-1)[0])}</small></span>
+    <span class="medalArt" style="--hue:${m.hue}">${medalImgHtml(m)}<small>${esc(m.character.split(' ').slice(-1)[0])}</small></span>
     <div style="flex:1"><b>${got ? '🏅' : '🔒'} ${esc(m.name)} ${m.vip ? '<span class="chip on">VIP</span>' : '<span class="chip">GRÁTIS</span>'}</b>
     <p class="muted" style="margin:2px 0">${esc(m.description)}</p>
     <div class="medalBar"><i style="width:${pct}%"></i></div>
@@ -2053,22 +2070,36 @@ async function badgeStats(uid, stats) {
   } catch {}
   return out
 }
+window.medalImgError = img => {
+  const list = (img.dataset.fallbacks || '').split('|').filter(Boolean)
+  const next = list.shift()
+  img.dataset.fallbacks = list.join('|')
+  img.src = next || '/logo.webp'
+  if (!next) img.onerror = null
+}
+const medalImgHtml = (m, cls='') => {
+  const vars = CHARACTER_VARIATIONS[m.character] || []
+  const start = (m.level - 1) % Math.max(vars.length, 1)
+  const ordered = [...vars.slice(start), ...vars.slice(0, start), CHARACTER_IMAGES[m.character]].filter(Boolean)
+  const uniq = [...new Set(ordered)]
+  return `<img class="${cls}" loading="lazy" src="${esc(pageProxy(uniq[0] || '/logo.webp'))}" data-fallbacks="${esc(uniq.slice(1).map(u => pageProxy(u)).join('|'))}" alt="${esc(m.character)}" onerror="medalImgError(this)"/>`
+}
 const earnedMedals = (stats, vip) => MEDALS.filter(m => stats[m.metric] >= m.goal && (!m.vip || vip))
-function medalShowcaseHtml(stats, vip, limit = 12) {
+function medalShowcaseHtml(stats, vip, limit = 6) {
   const got = earnedMedals(stats, vip)
-  if (!got.length) return `<div class="sectionHead"><span class="sectionIcon plain">${icon('medal', 20)}</span><h2>Vitrine de medalhas</h2></div><p class="muted">Nenhuma medalha conquistada ainda. Bora ler pra encher essa vitrine.</p>`
+  if (!got.length) return `<div class="showcaseHead"><span>${icon('medal', 17)} Vitrine de medalhas</span><small>nenhuma ainda — bora ler</small></div>`
   const shown = [...got].sort((a, b) => b.level - a.level).slice(0, limit)
-  return `<div class="sectionHead"><span class="sectionIcon plain">${icon('medal', 20)}</span><h2>Vitrine de medalhas</h2><span class="muted sectionNote">· ${got.length} conquistadas</span></div>
+  return `<div class="showcaseHead"><span>${icon('medal', 17)} Vitrine de medalhas</span><small>${got.length} conquistadas</small></div>
   <div class="showcase">${shown.map(m => `<button class="showMedal" title="${esc(m.name)} — ${esc(m.character)}" onclick="auraAlert('${esc(m.name)}','${esc(m.character)} · ${esc(m.work)}. ${esc(m.description)}')">
-    <img loading="lazy" src="${esc(pageProxy(medalImage(m)))}" alt="${esc(m.character)}" onerror="this.src='/logo.webp'"/><small>${esc(m.character.split(' ').slice(-1)[0])}</small></button>`).join('')}</div>`
+    ${medalImgHtml(m)}<small>${esc(m.character.split(' ').slice(-1)[0])}</small></button>`).join('')}</div>`
 }
 async function readingStatsFor(uid) {
   const keep = user
   try {
     const [pages, chapters, mangaDone] = await Promise.all([
-      supabase.from('page_views').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-      supabase.from('chapter_reads').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-      supabase.from('manga_completions').select('id', { count: 'exact', head: true }).eq('user_id', uid)
+      supabase.from('page_views').select('user_id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('chapter_reads').select('user_id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('manga_completions').select('user_id', { count: 'exact', head: true }).eq('user_id', uid)
     ])
     const { data: days } = await supabase.from('page_views').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(600)
     const daySet = new Set((days || []).map(d => new Date(d.created_at).toDateString()))
@@ -2309,7 +2340,7 @@ async function weeklyProgress(ch) {
   const table = ch.metric === 'pages' ? 'page_views' : ch.metric === 'chapters' ? 'chapter_reads' : 'manga_completions'
   const dateCol = ch.metric === 'pages' ? 'created_at' : 'completed_at'
   try {
-    const { count } = await supabase.from(table).select('id', { count: 'exact', head: true })
+    const { count } = await supabase.from(table).select('user_id', { count: 'exact', head: true })
       .eq('user_id', user.id).gte(dateCol, since)
     return count || 0
   } catch { return 0 }
