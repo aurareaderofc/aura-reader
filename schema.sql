@@ -343,3 +343,51 @@ create index if not exists manga_completions_month
   on public.manga_completions (completed_at desc);
 create index if not exists progress_user_updated
   on public.progress (user_id, updated_at desc);
+
+-- =====================================================================
+-- CORREÇÃO 2026-12-23 (noite) — GRANTs, admin VIP automático.
+-- Causa do "permission denied for table ...": faltavam GRANTs para os
+-- papéis authenticated/anon (RLS sozinha não basta). Idempotente.
+-- =====================================================================
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant select on public.profiles, public.comments, public.ratings, public.follows,
+  public.ad_campaigns, public.manga_completions, public.ranking_awards to anon;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant all on tables to service_role;
+grant execute on function public.is_admin(), public.is_library_member(),
+  public.monthly_ranking() to anon, authenticated, service_role;
+
+-- Leitura validada continua só do servidor: cliente lê, não grava.
+revoke insert, update, delete on public.page_views, public.chapter_reads,
+  public.page_seen, public.manga_completions, public.ranking_awards from authenticated, anon;
+-- Pagamento: cliente só lê o próprio; quem grava é a função (service role).
+revoke insert, update, delete on public.vip_payments from authenticated, anon;
+-- Biblioteca privada: escrita só admin via RLS, mas sem GRANT de escrita
+-- para anon de jeito nenhum.
+revoke insert, update, delete on public.library_members, public.library_works,
+  public.library_chapters, public.library_pages from anon;
+
+-- Dono: aurareaderofc@gmail.com nasce admin + VIP (até 2099) ao criar
+-- perfil, e quem já existe é promovido agora. Ninguém mais.
+create or replace function public.promote_owner() returns trigger
+language plpgsql security definer as $$
+begin
+  if lower(new.email) = 'aurareaderofc@gmail.com' then
+    new.is_admin := true;
+    new.vip_until := greatest(coalesce(new.vip_until, '2099-12-31'::timestamptz),
+                              '2099-12-31'::timestamptz);
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_promote_owner on public.profiles;
+create trigger trg_promote_owner before insert or update of email
+  on public.profiles for each row execute function public.promote_owner();
+update public.profiles
+   set is_admin = true,
+       vip_until = greatest(coalesce(vip_until, '2099-12-31'::timestamptz),
+                            '2099-12-31'::timestamptz)
+ where lower(email) = 'aurareaderofc@gmail.com';

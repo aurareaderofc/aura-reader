@@ -140,7 +140,7 @@ export const CHARACTER_IMAGES = {
  "Seiko Ayase": "https://media.kitsu.app/character/105973/image/large-27e6e3cc32115993764f574cd264e5e5.jpeg",
  "Aira Shiratori": "https://media.kitsu.app/character/105970/image/large-f95eca35e997b33e564a1337cd9479eb.jpeg",
  "Turbo Granny": "https://media.kitsu.app/character/105971/image/large-800cf4832025cc6c83a5707a9f7926c8.jpeg",
- "Tanjiro Kamado": "https://media.kitsu.app/character/75716/image/large-ae410f9ef35db0c5c7b3947a0512c5ae.jpeg",
+ "Tanjiro Kamado": "https://static.wikia.nocookie.net/kimetsu-no-yaiba/images/0/05/Tanjiro_anime_right_face.png/revision/latest/scale-to-width-down/400?cb=20241228000706",
  "Giyu Tomioka": "https://media.kitsu.app/character/86094/image/large-1866d9a1338d99eb047e001bdb330147.jpeg",
  "Near": "https://media.kitsu.app/character/15787/image/large-6c85a12c95eed2e91fb5a39c8874ec32.jpeg",
  "Itoshi Rin": "https://static.wikia.nocookie.net/bluelock/images/1/12/Rin_Itoshi.png/revision/latest/scale-to-width-down/521?cb=20221204031448",

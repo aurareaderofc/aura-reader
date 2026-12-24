@@ -17,9 +17,12 @@ export default async (req) => {
       // (*.mangadex.network bloqueia/expira); o proxy busca com UA próprio.
       let u
       try { u = new URL(img) } catch { return new Response('bad img', { status: 400 }) }
-      const hostOk = u.hostname === 'uploads.mangadex.org' || u.hostname.endsWith('.mangadex.network')
-        || u.hostname === 'media.kitsu.app' || u.hostname === 'static.wikia.nocookie.net'
-      if (u.protocol !== 'https:' || !hostOk || !/^\/(data|data-saver|covers)\//.test(u.pathname)) {
+      const mangaHost = u.hostname === 'uploads.mangadex.org' || u.hostname.endsWith('.mangadex.network')
+      const charHost = u.hostname === 'media.kitsu.app' || u.hostname === 'static.wikia.nocookie.net'
+      const pathOk = mangaHost ? /^\/(data|data-saver|covers)\//.test(u.pathname)
+        : charHost ? (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /\/images\//.test(u.pathname))
+        : false
+      if (u.protocol !== 'https:' || !pathOk) {
         return new Response('img não permitida', { status: 400 })
       }
       const r = await fetch(u.toString(), { headers: { 'User-Agent': UA, 'Accept': 'image/avif,image/webp,image/*,*/*' } })

@@ -6,11 +6,11 @@ export async function handler(event) {
   const { plan } = JSON.parse(event.body || '{}')
   const p = PLANS[plan]
   if (!p) return json(400, { error: 'Plano inválido.' })
-  if (!process.env.MERCADO_PAGO_ACCESS_TOKEN) return json(500, { error: 'Mercado Pago não configurado no Netlify.' })
+  if (!process.env.MERCADO_PAGO_ACCESS_TOKEN) return json(503, { code: 'mp_not_configured', error: 'Pagamento em ativação.' })
   const r = await fetch('https://api.mercadopago.com/v1/payments', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + process.env.MERCADO_PAGO_ACCESS_TOKEN, 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-    body: JSON.stringify({ transaction_amount: p.amount, description: p.label, payment_method_id: 'pix', payer: { email: user.email } })
+    body: JSON.stringify({ transaction_amount: p.amount, description: p.label, payment_method_id: 'pix', payer: { email: user.email }, notification_url: (process.env.URL || 'https://aura-reader-48xz.netlify.app') + '/.netlify/functions/mp-webhook', external_reference: user.id })
   })
   const j = await r.json()
   if (!r.ok) return json(502, { error: j.message || 'Mercado Pago recusou.' })

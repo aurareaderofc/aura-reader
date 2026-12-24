@@ -45,6 +45,39 @@ function toast(text, ok = false) {
   window._toastT = setTimeout(() => el.classList.remove('show'), 3400)
 }
 window.toast = toast
+// Erro de banco em português amigável; técnico só no console.
+function dbErr(error, fallback = 'Não salvou agora. Tenta de novo em instantes.') {
+  console.warn('[AuraReader]', error?.code || '', error?.message || error)
+  const m = String(error?.message || error || '')
+  if (/permission denied|row-level security|42501/i.test(m)) return 'O banco ainda não liberou essa ação. O dono precisa rodar a atualização do banco (schema) — tenta de novo depois.'
+  if (/duplicate|unique/i.test(m)) return 'Isso já existe na tua conta.'
+  if (/foreign key/i.test(m)) return 'Tua conta ainda não terminou de sincronizar. Sai e entra de novo.'
+  if (/fetch|network|timeout/i.test(m)) return 'Sem conexão com o servidor agora. Confere a internet e tenta de novo.'
+  return fallback
+}
+// Modal premium preto/vermelho (substitui alert/confirm/prompt do navegador)
+function auraModal({ title, body = '', input = null, okText = 'Entendi', cancelText = null, danger = false }) {
+  return new Promise(resolve => {
+    document.querySelector('.auraModalWrap')?.remove()
+    const wrap = document.createElement('div'); wrap.className = 'auraModalWrap'
+    wrap.innerHTML = `<div class="auraModal" role="dialog" aria-modal="true">
+      <img class="auraModalLogo" src="/logo.webp" alt=""/>
+      <h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
+      ${input ? `<input id="auraModalInput" type="${input.type || 'text'}" placeholder="${esc(input.placeholder || '')}" autocomplete="off"/>` : ''}
+      <div class="auraModalBtns">${cancelText ? `<button class="btn ghost" data-a="cancel">${esc(cancelText)}</button>` : ''}
+      <button class="btn ${danger ? 'danger' : ''}" data-a="ok">${esc(okText)}</button></div></div>`
+    document.body.appendChild(wrap)
+    const done = v => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 180); resolve(v) }
+    wrap.addEventListener('click', e => { if (e.target === wrap) done(cancelText || input ? null : true) })
+    wrap.querySelector('[data-a=ok]').onclick = () => done(input ? wrap.querySelector('#auraModalInput').value : true)
+    const c = wrap.querySelector('[data-a=cancel]'); if (c) c.onclick = () => done(null)
+    const inp = wrap.querySelector('#auraModalInput')
+    if (inp) { setTimeout(() => inp.focus(), 60); inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value) } }
+  })
+}
+const auraAlert = (title, body) => auraModal({ title, body })
+const auraConfirm = (title, body, okText = 'Confirmar') => auraModal({ title, body, okText, cancelText: 'Cancelar', danger: true }).then(v => v === true)
+window.auraAlert = auraAlert
 const auraLoad = (title = 'Abrindo sua leitura', sub = 'Preparando as páginas com a tua aura...') => `
   <div class="auraLoad"><div class="auraLogoWrap"><span class="auraRing"></span><span class="auraRing r2"></span>
   <img src="/logo.webp" alt="Aura Reader"/></div><b>${esc(title)}</b><p>${esc(sub)}</p>
@@ -163,6 +196,10 @@ async function loadChapters(mangaId) {
   return chapters
 }
 const pageProxy = u => '/.netlify/functions/mangadex-proxy?img=' + encodeURIComponent(u)
+// Foto de personagem (Kitsu/wikia) sempre pelo proxy: direto quebra hotlink.
+const imgSrc = u => (!u || u.startsWith('/') || u.startsWith('data:')) ? (u || '/logo.webp')
+  : /media\.kitsu\.app|static\.wikia\.nocookie\.net|uploads\.mangadex\.org|\.mangadex\.network/.test(u) ? pageProxy(u) : u
+window.imgSrc = imgSrc
 async function chapterPages(chapterId) {
   const j = await md(`/at-home/server/${chapterId}`)
   const base = j.baseUrl, hash = j.chapter.hash
@@ -250,7 +287,7 @@ async function updateProfile(fields) {
       || (error.message || '').match(/column "?([a-z_]+)"? of relation/)?.[1]
     if (col && col in payload) { dropped.push(col); delete payload[col]; if (!Object.keys(payload).length) return new Error('Salvo no aparelho. No banco falta rodar o schema.sql novo (coluna ' + dropped.join(', ') + ').'); continue }
     if (/duplicate|unique/i.test(error.message || '')) return new Error('Esse username já existe. Escolhe outro.')
-    return new Error('Não salvou no banco: ' + error.message)
+    return new Error(dbErr(error))
   }
   return null
 }
@@ -265,7 +302,7 @@ const BANNER_GRADIENTS = {
   verde: 'linear-gradient(120deg,#052e22,#10b981 55%,#022c22)',
   rosa: 'linear-gradient(120deg,#500724,#ec4899 55%,#3b0a24)'
 }
-const avatarSrc = p => p?.avatar_url || CHARACTER_IMAGES['Itoshi Rin'] || '/logo.webp'
+const avatarSrc = p => imgSrc(p?.avatar_url || CHARACTER_IMAGES['Itoshi Rin'] || '/logo.webp')
 const frameClass = p => 'frame-' + (FRAME_LABEL[p?.frame] ? p.frame : 'none') + (p?.avatar_animated && (p?.vip_until && new Date(p.vip_until) > new Date() || p?.is_admin) ? ' auraPulse' : '')
 const localProgress = {
   all() { try { return JSON.parse(localStorage.getItem('aura-progress-' + user?.id) || '[]') } catch { return [] } },
@@ -303,7 +340,7 @@ const db = {
     const { error } = await supabase.from('progress').upsert(row, { onConflict: 'user_id,manga_id' })
     if (error && !window._progressWarned) {
       window._progressWarned = true
-      toast('Progresso salvo neste aparelho. Banco recusou: ' + error.message)
+      toast('Progresso salvo neste aparelho. ' + dbErr(error))
     }
     return !error
   }
@@ -653,33 +690,33 @@ window.toggleFav = async id => {
   const { error } = isFav
     ? await supabase.from('favorites').delete().eq('user_id', user.id).eq('manga_id', id)
     : await supabase.from('favorites').insert({ user_id: user.id, manga_id: id, manga_title: titleOf(currentManga), cover_url: coverUrl(currentManga) })
-  if (error) { toast('Não salvou o favorito: ' + error.message); return }
+  if (error) { toast(dbErr(error, 'Não salvou o favorito agora.')); return }
   toast(isFav ? 'Removido dos favoritos' : 'Favoritado!', true)
   openManga(id)
 }
 window.rate = async (id, stars) => {
   if (!profileRowOk) await ensureProfileRow()
   const { error } = await supabase.from('ratings').upsert({ user_id: user.id, manga_id: id, stars }, { onConflict: 'user_id,manga_id' })
-  if (error) { toast('Não salvou a avaliação: ' + error.message); return }
+  if (error) { toast(dbErr(error, 'Não salvou a avaliação agora.')); return }
   toast('Avaliação salva!', true); openManga(id)
 }
 window.sendComment = async id => {
   const body = $('#comment').value.trim(); if (!body) return
   if (!profileRowOk) await ensureProfileRow()
   const { error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body })
-  if (error) { toast('Não salvou o comentário: ' + error.message); return }
+  if (error) { toast(dbErr(error, 'Não salvou o comentário agora.')); return }
   openManga(id)
 }
 window.inviteDuet = async id => {
-  if (!isVip()) { alert('Chat de convite e dueto são do VIP.'); go('vip'); return }
-  const username = prompt('Username de quem você segue pra convidar:')
+  if (!isVip()) { await auraAlert('Recurso VIP', 'Chat de convite e dueto são do VIP. Assina e ativa na hora pelo Pix.'); go('vip'); return }
+  const username = await auraModal({ title: 'Convidar pra ler junto', body: 'Username de quem você segue:', input: { placeholder: '@username' }, okText: 'Convidar', cancelText: 'Cancelar' })
   if (!username) return
   const { data: target } = await supabase.from('profiles').select('id').eq('username', username.replace('@', '')).maybeSingle()
-  if (!target) { alert('Não achei esse @.'); return }
+  if (!target) { toast('Não achei esse @. Confere o username.'); return }
   const { data: inv, error } = await supabase.from('invites').insert({ from_user: user.id, to_user: target.id, manga_id: id, manga_title: titleOf(currentManga), message: `Estou lendo ${titleOf(currentManga)} agora, vem ler comigo!`, status: 'pending' }).select().single()
-  if (error) { alert(error.message); return }
+  if (error) { toast(dbErr(error, 'Convite não enviado agora.')); return }
   joinDuet(inv.id, 'host', id)
-  alert('Convite enviado! Abre um capítulo: quem aceitar acompanha tua rolagem em tempo real.')
+  await auraAlert('Convite enviado!', 'Abre um capítulo: quem aceitar acompanha tua rolagem em tempo real.')
 }
 function joinDuet(inviteId, role, mangaId) {
   leaveDuet()
@@ -1147,7 +1184,7 @@ async function vCustomize() {
     <h3 class="settingsLabel">FOTO DE PERFIL · PERSONAGEM DE ANIME</h3>
     <div class="charGrid">${chars.map((c, i) => { const art = characterArt(c, i); const on = profile.avatar_url === art.src; return `
       <button class="charPick ${on ? 'on' : ''}" onclick="pickCharacter(${i})" title="${esc(c.name)} de ${esc(c.work)}">
-        <img loading="lazy" src="${esc(art.src)}" alt="${esc(c.name)}" style="object-position:${art.pos}"/></button>` }).join('')}</div>
+        <img loading="lazy" src="${esc(imgSrc(art.src))}" alt="${esc(c.name)}" style="object-position:${art.pos}" onerror="this.onerror=null;this.src='/logo.webp'"/></button>` }).join('')}</div>
     <button class="linkBtn" onclick="showAllChars=!showAllChars;render()">${showAllChars ? 'Ver menos personagens' : 'Ver os 100 personagens'}</button>
     <div class="row" style="margin-top:10px">
       <label class="btn ghost uploadBtn">📷 Enviar minha foto<input type="file" accept="image/*" hidden onchange="uploadPhoto(this,'avatar')"/></label>
@@ -1160,7 +1197,7 @@ async function vCustomize() {
     <h3 class="settingsLabel">BANNER ATRÁS DO PERFIL${vipLock}</h3>
     <div class="bannerGrid">
       ${Object.entries(BANNER_GRADIENTS).map(([name, g]) => `<button class="bannerPick ${profile.banner_url === 'gradient:' + name ? 'on' : ''}" style="background:${g}" onclick="pickBanner('gradient:${name}')" aria-label="Banner ${name}"></button>`).join('')}
-      ${AVATAR_CHARACTERS.slice(0, 6).map((c, i) => { const art = characterArt(c, i); return `<button class="bannerPick img ${profile.banner_url === art.src ? 'on' : ''}" onclick="pickBanner('${esc(art.src)}')" title="${esc(c.name)}"><img loading="lazy" src="${esc(art.src)}" alt="${esc(c.name)}" style="object-position:${art.pos}"/></button>` }).join('')}
+      ${AVATAR_CHARACTERS.slice(0, 6).map((c, i) => { const art = characterArt(c, i); return `<button class="bannerPick img ${profile.banner_url === art.src ? 'on' : ''}" onclick="pickBanner('${esc(art.src)}')" title="${esc(c.name)}"><img loading="lazy" src="${esc(imgSrc(art.src))}" alt="${esc(c.name)}" style="object-position:${art.pos}" onerror="this.onerror=null;this.src='/logo.webp'"/></button>` }).join('')}
     </div>
     <div class="row" style="margin-top:10px">
       <label class="btn ghost uploadBtn">🖼 Minha imagem<input type="file" accept="image/*" hidden onchange="uploadPhoto(this,'banner')"/></label>
@@ -1250,7 +1287,7 @@ function resizeImage(file, max) {
     img.src = URL.createObjectURL(file)
   })
 }
-window.changePass = async () => { const { error } = await supabase.auth.updateUser({ password: $('#newpass').value }); alert(error ? error.message : 'Senha trocada!') }
+window.changePass = async () => { const { error } = await supabase.auth.updateUser({ password: $('#newpass').value }); toast(error ? dbErr(error, 'Não trocou a senha agora.') : 'Senha trocada!', !error) }
 
 // ---------- Telas do menu três risquinhos ----------
 async function vNotifications() {
@@ -1370,7 +1407,7 @@ window.sendTicket = async () => {
   if (!profileRowOk) await ensureProfileRow()
   const { error } = await supabase.from('support_tickets').insert({ user_id: user.id, email: user.email, subject, body })
   if (error) {
-    toast('Chamado não salvou no banco (' + error.message + '). Manda pro e-mail aurareaderofc@gmail.com.')
+    toast(dbErr(error, 'Chamado não salvou.') + ' Manda pro e-mail aurareaderofc@gmail.com.')
     return
   }
   toast('Chamado aberto! A gente responde no teu e-mail.', true)
@@ -1419,7 +1456,7 @@ window.downloadMyData = async () => {
 }
 window.deleteAccount = async () => {
   if ($('#deleteConfirm').value.trim() !== 'EXCLUIR') { toast('Digita EXCLUIR pra confirmar.'); return }
-  if (!confirm('Tem certeza? Isso apaga tua conta e toda a leitura.')) return
+  if (!await auraConfirm('Excluir conta?', 'Isso apaga tua conta e toda a leitura. Não tem volta.', 'Excluir pra sempre')) return
   const { data: { session } } = await supabase.auth.getSession()
   const r = await fetch('/.netlify/functions/delete-account', {
     method: 'POST',
@@ -1524,9 +1561,9 @@ window.createBoard = async () => {
   render()
 }
 window.openBoard = async id => {
-  const pass = prompt('Senha do quadro:'); if (pass === null) return
+  const pass = await auraModal({ title: 'Quadro privado', body: 'Digita a senha do quadro:', input: { type: 'password', placeholder: 'Senha' }, okText: 'Abrir', cancelText: 'Cancelar' }); if (pass === null) return
   const { data: b } = await supabase.from('boards').select('*').eq('id', id).single()
-  if (!b || b.password_hash !== await sha256(pass)) { alert('Senha errada.'); return }
+  if (!b || b.password_hash !== await sha256(pass)) { toast('Senha errada.'); return }
   const { data: items } = await supabase.from('board_items').select('*').eq('board_id', id)
   $('#app').innerHTML = shell(`${backBtn("go('board')")}<h1>${esc(b.name)}</h1>
   <div class="grid">${(items || []).map(i => `<button class="card" onclick="openManga('${i.manga_id}')"><img src="${esc(i.cover_url || '/logo.webp')}"/><div><b>${esc(i.manga_title)}</b></div></button>`).join('') || '<p class="muted">Quadro vazio. Favorita uma obra e adiciona aqui depois.</p>'}</div>`)
@@ -1544,17 +1581,19 @@ window.payVip = async plan => {
   const { data: { session } } = await supabase.auth.getSession()
   const r = await fetch('/.netlify/functions/mp-create-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ plan }) })
   const j = await r.json()
-  if (!r.ok) { box.innerHTML = `<div class="panel err">${esc(j.error || 'Erro ao gerar Pix')}</div>`; return }
+  if (!r.ok) { box.innerHTML = j.code === 'mp_not_configured'
+    ? `<div class="panel payPending"><b>Pagamento em ativação</b><p class="muted">O Pix do VIP está sendo ligado pelo dono. Volta em instantes — quando liberar, paga aqui e o VIP ativa na hora, sem sair do app.</p></div>`
+    : `<div class="panel err">${esc(j.error || 'Não gerou o Pix agora. Tenta de novo.')}</div>`; return }
   box.innerHTML = `<div class="panel" style="text-align:center"><h3>Paga o Pix pra ativar</h3>
   <img class="qr" src="data:image/png;base64,${j.qr_code_base64}"/><br><br>
   <textarea readonly rows="3">${esc(j.qr_code)}</textarea><br>
-  <button class="btn ghost" onclick="navigator.clipboard.writeText('${j.qr_code}');alert('Código copiado!')">Copiar código Pix</button>
+  <button class="btn ghost" onclick="navigator.clipboard.writeText('${j.qr_code}');toast('Código Pix copiado!',true)">Copiar código Pix</button>
   <p class="muted" id="payStatus">Aguardando pagamento... ativa sozinho quando confirmar, sem sair do app.</p></div>`
   const timer = setInterval(async () => {
     const c = await fetch('/.netlify/functions/mp-check-payment', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ payment_id: j.id }) })
     const cj = await c.json()
-    if (cj.status === 'approved') { clearInterval(timer); await loadProfile(); $('#payStatus').innerHTML = '<span class="ok">VIP ativado! 🔥</span>'; setTimeout(render, 1200) }
-  }, 5000)
+    if (cj.status === 'approved') { clearInterval(timer); await loadProfile(); await auraAlert('VIP ativado!', 'Pagamento confirmado e VIP liberado na hora. Sem anúncios, 700 medalhas e tudo desbloqueado.'); render() }
+  }, 3000)
   setTimeout(() => clearInterval(timer), 10 * 60 * 1000)
 }
 
@@ -1608,10 +1647,10 @@ window.addMember = async () => {
   const email = $('#memberEmail').value.trim().toLowerCase(); if (!email) return
   const { data: p } = await supabase.from('profiles').select('id').eq('email', email).maybeSingle()
   const { error } = await supabase.from('library_members').insert({ email, user_id: p?.id || null })
-  if (error) alert(error.message); render()
+  if (error) toast(dbErr(error)); render()
 }
 window.removeMember = async id => { await supabase.from('library_members').delete().eq('id', id); render() }
-window.deleteWork = async id => { if (confirm('Apagar essa obra da biblioteca?')) { await supabase.from('library_works').delete().eq('id', id); render() } }
+window.deleteWork = async id => { if (await auraConfirm('Apagar obra?', 'Apagar essa obra da biblioteca privada?', 'Apagar')) { await supabase.from('library_works').delete().eq('id', id); render() } }
 window.grantVip = async id => { await supabase.from('profiles').update({ vip_until: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('id', id); render() }
 window.uploadPdfs = async () => {
   const msg = $('#upMsg'), files = [...$('#pdfs').files], title = $('#workTitle').value.trim()

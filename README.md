@@ -162,3 +162,14 @@ badge" (some só naquele navegador).
 4. Ranking: meta de **50 mangás completos** no mês (obra inteira),
    validado no servidor — página vista de verdade, tempo mínimo,
    capítulo com 90% das páginas, sem releitura. Top 3: 30/15/7 dias VIP.
+
+## Correção 2026-12-23 (noite)
+- Rodar `schema.sql` inteiro no Supabase SQL Editor: GRANTs (resolve
+  "permission denied"), trigger que promove aurareaderofc@gmail.com a
+  admin + VIP até 2099.
+- Medalhas: foto real dos 100 personagens pelo proxy (proxy aceita
+  Kitsu/wikia; antes bloqueava e caía na logo).
+- Sem alert do navegador: modal/toast premium preto/vermelho.
+- VIP Pix: QR na tela, polling 3s e webhook `mp-webhook` (configurar a
+  URL no painel do Mercado Pago) ativando na hora. Sem
+  `MERCADO_PAGO_ACCESS_TOKEN`, tela mostra "Pagamento em ativação".
