@@ -7,37 +7,82 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const SUPA_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPA_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY
 const supabase = (SUPA_URL && SUPA_ANON) ? createClient(SUPA_URL, SUPA_ANON) : null
-const MD = 'https://api.mangadex.org'
 
 let user = null, profile = null, view = 'home', mangaCache = [], currentManga = null, chapters = [], isLibraryMember = false
 let duet = null // { inviteId, role: 'host'|'guest', channel, mangaId }
 let medalFilter = 'all', medalShown = 60, medalQuery = ''
+let heroIdx = 0, homeData = null, searchState = { q: '', type: 'all', genre: 'all', sort: 'followed', onlyPT: true, total: 0, list: null }, profileTab = 'grid', communityQuery = ''
 const isVip = () => profile?.vip_until && new Date(profile.vip_until) > new Date()
 const isAdmin = () => !!profile?.is_admin
 
 setTimeout(() => { const s = $('#splash'); if (s) { s.style.opacity = 0; setTimeout(() => s.remove(), 550) } }, 1700)
 
 async function md(path) {
-  const r = await fetch(MD + path, { headers: { 'Accept': 'application/json' } })
-  if (!r.ok) throw new Error('MangaDex ' + r.status)
+  const r = await fetch('/.netlify/functions/mangadex-proxy?path=' + encodeURIComponent(path), { headers: { 'Accept': 'application/json' } })
+  if (!r.ok) throw new Error('O catálogo não respondeu agora. Tenta de novo em instantes.')
   return r.json()
 }
 function coverUrl(m) {
   const rel = (m.relationships || []).find(r => r.type === 'cover_art')
-  return rel?.attributes?.fileName ? `https://uploads.mangadex.org/covers/${m.id}/${rel.attributes.fileName}.256.jpg` : '/logo.webp'
+  return rel?.attributes?.fileName ? `/.netlify/functions/mangadex-proxy?cover=${m.id}/${rel.attributes.fileName}.512.jpg` : '/logo.webp'
 }
 function titleOf(m) {
   const t = m.attributes?.title || {}
   return t['pt-br'] || t.en || t['ja-ro'] || Object.values(t)[0] || 'Sem título'
 }
-async function searchManga(q = '') {
-  const params = new URLSearchParams({ limit: '30', 'order[followedCount]': 'desc', 'includes[]': 'cover_art', 'contentRating[]': 'safe', 'contentRating[]': 'suggestive' })
+function descOf(m) {
+  const d = m.attributes?.description || {}
+  return d['pt-br'] || d.en || Object.values(d)[0] || ''
+}
+function typeOf(m) {
+  const lang = m.attributes?.originalLanguage || ''
+  if (lang === 'ko') return 'MANHWA'
+  if (lang.startsWith('zh')) return 'MANHUA'
+  return 'MANGÁ'
+}
+const GENRE_PT = { Action:'Ação', Adventure:'Aventura', Drama:'Drama', Fantasy:'Fantasia', Romance:'Romance', Comedy:'Comédia', Horror:'Terror', Mystery:'Mistério', 'Sci-Fi':'Ficção', 'Slice of Life':'Slice of Life', Sports:'Esporte', Supernatural:'Sobrenatural', Thriller:'Suspense', Historical:'Histórico', Psychological:'Psicológico', Tragedy:'Tragédia', 'Martial Arts':'Artes Marciais', School:'Escola', Mecha:'Mecha', Music:'Música', 'Award Winning':'Premiado' }
+function genresOf(m, max = 3) {
+  return (m.attributes?.tags || []).filter(t => t.attributes?.group === 'genre')
+    .map(t => GENRE_PT[t.attributes.name?.en] || t.attributes.name?.en).filter(Boolean).slice(0, max)
+}
+let ratingMap = {}
+async function loadRatings(list) {
+  const ids = list.map(m => m.id).filter(id => !(id in ratingMap))
+  if (!ids.length || !supabase) return
+  try {
+    const [{ data: ratings }, { data: comments }] = await Promise.all([
+      supabase.from('ratings').select('manga_id,stars').in('manga_id', ids),
+      supabase.from('comments').select('manga_id').in('manga_id', ids)
+    ])
+    for (const id of ids) {
+      const rs = (ratings || []).filter(r => r.manga_id === id)
+      ratingMap[id] = { avg: rs.length ? (rs.reduce((a, r) => a + r.stars, 0) / rs.length).toFixed(1) : null, comments: (comments || []).filter(c => c.manga_id === id).length }
+    }
+  } catch { for (const id of ids) ratingMap[id] = { avg: null, comments: 0 } }
+}
+function mangaParams({ q = '', type = 'all', genreTag = '', sort = 'followed', onlyPT = true, limit = '30' } = {}) {
+  const orders = { followed: 'order[followedCount]', rating: 'order[rating]', latest: 'order[latestUploadedChapter]', created: 'order[createdAt]' }
+  const params = new URLSearchParams({ limit, 'includes[]': 'cover_art' })
+  params.append('contentRating[]', 'safe'); params.append('contentRating[]', 'suggestive')
+  params.set(orders[sort] || orders.followed, 'desc')
   if (q) params.set('title', q)
-  // PT primeiro: só obras com capítulo em português aparecem por padrão
-  params.append('availableTranslatedLanguage[]', 'pt-br')
-  const j = await md('/manga?' + params.toString())
+  if (onlyPT) params.append('availableTranslatedLanguage[]', 'pt-br')
+  if (type === 'manga') params.append('originalLanguage[]', 'ja')
+  if (type === 'manhwa') params.append('originalLanguage[]', 'ko')
+  if (type === 'manhua') { params.append('originalLanguage[]', 'zh'); params.append('originalLanguage[]', 'zh-hk') }
+  if (genreTag) params.append('includedTags[]', genreTag)
+  return params
+}
+async function searchManga(q = '') {
+  const j = await md('/manga?' + mangaParams({ q }).toString())
   mangaCache = j.data || []
+  await loadRatings(mangaCache)
   return mangaCache
+}
+let tagCache = null
+async function genreTagId(nameEn) {
+  if (!tagCache) { const j = await md('/manga/tag'); tagCache = j.data || [] }
+  return tagCache.find(t => t.attributes?.name?.en === nameEn)?.id || ''
 }
 async function loadChapters(mangaId) {
   let all = [], offset = 0
@@ -67,17 +112,29 @@ async function chapterPages(chapterId) {
 }
 
 // ---------- Supabase helpers ----------
+function defaultProfile() {
+  const base = (user?.email || 'leitor').split('@')[0].replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'leitor'
+  return { id: user?.id, email: user?.email || '', username: base, bio: 'ler sozinho nunca mais', avatar_url: '', banner_url: '', display_name: '', is_admin: false, vip_until: null }
+}
 async function loadProfile() {
-  if (!supabase || !user) return
-  let { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-  if (!data) {
-    const username = (user.email || 'leitor').split('@')[0].replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'leitor'
-    const ins = await supabase.from('profiles').insert({ id: user.id, email: user.email, username }).select().single()
-    data = ins.data
-  }
-  profile = data
-  const { data: mem } = await supabase.from('library_members').select('id').eq('user_id', user.id).maybeSingle()
-  isLibraryMember = !!mem || isAdmin()
+  if (!supabase || !user) { profile = defaultProfile(); return }
+  try {
+    let { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle()
+    if (!data) {
+      // Primeiro login: cria o perfil. Se o username já existir, tenta com sufixo.
+      const base = defaultProfile().username
+      for (const username of [base, base + Math.floor(Math.random() * 900 + 100), base + Date.now().toString().slice(-5)]) {
+        const ins = await supabase.from('profiles').insert({ id: user.id, email: user.email, username }).select().maybeSingle()
+        if (ins.data) { data = ins.data; break }
+        if (ins.error && !/duplicate|unique/i.test(ins.error.message || '')) break
+      }
+    }
+    profile = data || defaultProfile()
+  } catch { profile = defaultProfile() }
+  try {
+    const { data: mem } = await supabase.from('library_members').select('id').eq('user_id', user.id).maybeSingle()
+    isLibraryMember = !!mem || isAdmin()
+  } catch { isLibraryMember = isAdmin() }
 }
 const db = {
   async favs() { const { data } = await supabase.from('favorites').select('*').eq('user_id', user.id).order('created_at', { ascending: false }); return data || [] },
@@ -88,20 +145,66 @@ const db = {
 }
 
 // ---------- Telas ----------
+const ICONS = {
+  home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  library: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  userPlus: '<path d="M2 21a8 8 0 0 1 13.3-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6M22 19h-6"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/>',
+  crown: '<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7z"/><path d="M5 20h14"/>',
+  play: '<polygon points="6 3 20 12 6 21" fill="currentColor" stroke="none"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M2 12h3M19 12h3M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10"/>',
+  medal: '<circle cx="12" cy="14" r="6"/><path d="m8.5 9-2-7h4l1.5 4L13.5 2h4l-2 7"/>'
+}
+const icon = (n, size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`
 function adHtml() {
   if (isVip()) return ''
   return `<div class="ad"><b>AURA READER VIP</b><p class="muted">Sem anúncios, medalhas exclusivas e muito mais por R$ 9,90/mês.</p><button class="btn" onclick="go('vip')">Assinar VIP</button></div>`
 }
 function shell(inner) {
-  const tabs = [['home','⌂','Início'],['search','⌕','Buscar'],['library','▤','Biblioteca'],['community','◎','Comunidade'],['profile','◉','Perfil']]
-  if (isLibraryMember) tabs.splice(3, 0, ['private','🔒','Biblioteca'])
-  return `<header class="top"><img src="/logo.webp" alt=""/><b class="brand">AURA READER</b><div class="sp"></div>
-    <button class="pill vip" onclick="go('vip')">${isVip() ? 'VIP ATIVO' : 'VIP'}</button>
-    <button class="pill userPill" onclick="go('profile')">@${esc(profile?.username || 'leitor')}</button></header>
+  const tabs = [['home','home','Início'],['search','search','Buscar'],['library','library','Biblioteca'],['community','users','Comunidade'],['profile','user','Perfil']]
+  if (isLibraryMember) tabs.splice(3, 0, ['private','lock','Biblioteca'])
+  const avatar = profile?.avatar_url || '/logo.webp'
+  return `<header class="top"><img class="topLogo" src="/logo.webp" alt=""/><b class="brand">AURA <span>READER</span></b><div class="sp"></div>
+    <button class="vipPill" onclick="go('vip')">${icon('crown', 16)}${isVip() ? 'VIP ativo' : 'VIP'}</button>
+    <button class="topAvatar" onclick="go('profile')" aria-label="Perfil"><img src="${esc(avatar)}" alt=""/></button></header>
   <main class="wrap">${inner}</main>
-  <nav class="nav">${tabs.map(([v, i, l]) => `<button class="${view === v ? 'on' : ''}" onclick="go('${v}')"><i>${i}</i>${l}</button>`).join('')}</nav>`
+  <nav class="nav">${tabs.map(([v, i, l]) => `<button class="${view === v ? 'on' : ''}" onclick="go('${v}')">${icon(i, 24)}<span>${l}</span></button>`).join('')}</nav>`
 }
 window.go = v => { view = v; render() }
+function cardHtml(m, extra = '') {
+  const r = ratingMap[m.id] || {}
+  return `<button class="card" onclick="openManga('${m.id}')">
+    <span class="coverWrap"><img loading="lazy" src="${coverUrl(m)}" alt=""/>
+    <span class="typeBadge">${typeOf(m)}</span><span class="lerBadge">${icon('play', 11)} LER</span></span>
+    <span class="cardBody"><b>${esc(titleOf(m))}</b>
+    <small class="cardGenres">${esc(genresOf(m).join(' · ') || 'Mangá')}</small>
+    <small class="cardMeta"><span class="star">${icon('star', 13)}</span> ${r.avg ? `${r.avg} · ${r.comments} comentários` : 'Novo · 0 comentários'}${extra}</small></span></button>`
+}
+function progressCard(p) {
+  return `<button class="card" onclick="openManga('${p.manga_id}')">
+    <span class="coverWrap"><img loading="lazy" src="${esc(p.cover_url || '/logo.webp')}" alt=""/>
+    <span class="typeBadge">MANHWA</span><span class="lerBadge">${icon('play', 11)} LER</span></span>
+    <span class="cardBody"><b>${esc(p.manga_title)}</b>
+    <small class="cardMeta"><span class="star">${icon('star', 13)}</span> Novo · Continuar · cap. ${esc(p.chapter_number || 1)} · pág. ${p.page || 1}</small></span></button>`
+}
+function railHtml(title, iconName, list, viewAll = 'search') {
+  if (!list.length) return ''
+  return `<div class="sectionHead"><span class="sectionIcon">${icon(iconName, 20)}</span><h2>${title}</h2><div class="sp"></div><button class="seeAll" onclick="go('${viewAll}')">Ver tudo</button></div>
+  <div class="rail">${list.map(m => cardHtml(m)).join('')}</div>`
+}
 
 async function render() {
   const app = $('#app')
@@ -112,7 +215,7 @@ async function render() {
   }
   const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings }
   app.innerHTML = shell('<p class="muted">Carregando...</p>')
-  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel"><p class="err">${esc(e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
+  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
 }
 window.render = render
 window.logout = async () => { await supabase.auth.signOut(); user = null; profile = null; render() }
@@ -150,22 +253,83 @@ window.forgot = async e => {
 }
 
 function mangaGrid(list) {
-  if (!list.length) return '<p class="muted">Nada encontrado em português por aqui.</p>'
-  return `<div class="grid">${list.map(m => `<button class="card" onclick="openManga('${m.id}')"><img loading="lazy" src="${coverUrl(m)}" alt=""/><div><b>${esc(titleOf(m))}</b><small>${esc(m.attributes?.status || '')} • PT</small></div></button>`).join('')}</div>`
+  if (!list.length) return '<p class="muted">Nada encontrado por aqui. Tenta outro nome ou desliga o filtro de português.</p>'
+  return `<div class="grid">${list.map(m => cardHtml(m)).join('')}</div>`
 }
 async function vHome() {
-  const [prog, list] = await Promise.all([db.progress(), mangaCache.length ? mangaCache : searchManga('')])
-  return `<section class="hero"><h1>Ler sozinho<br><span>nunca mais.</span></h1><p>Mangá, manhwa e manhua em português, lendo dentro do próprio app. Dueto pra ler junto, quadro privado, 1.000 medalhas e VIP sem anúncio.</p>
-  <div class="search"><input id="q" placeholder="Pesquisar mangá, manhwa, manhua..." onkeydown="if(event.key==='Enter')doSearch()"/><button class="btn" onclick="doSearch()">Pesquisar</button></div></section>
-  ${prog.length ? `<h2>Continuar lendo</h2><div class="grid">${prog.slice(0, 6).map(p => `<button class="card" onclick="openManga('${p.manga_id}')"><img src="${esc(p.cover_url || '/logo.webp')}"/><div><b>${esc(p.manga_title)}</b><small>Cap. ${esc(p.chapter_number)} • pág. ${p.page || 1}</small></div></button>`).join('')}</div>` : ''}
-  ${adHtml()}<h2>Em alta em português</h2>${mangaGrid(list)}`
+  if (!homeData) {
+    const [trending, recent] = await Promise.all([
+      md('/manga?' + mangaParams({ limit: '12' }).toString()),
+      md('/manga?' + mangaParams({ sort: 'latest', limit: '12' }).toString())
+    ])
+    homeData = { trending: trending.data || [], recent: recent.data || [] }
+    mangaCache = homeData.trending
+    await loadRatings([...homeData.trending, ...homeData.recent])
+  }
+  const prog = await db.progress()
+  const heroes = homeData.trending.slice(0, 5)
+  const hero = heroes[Math.min(heroIdx, heroes.length - 1)]
+  const chips = [['Mangá','manga'],['Manhwa','manhwa'],['Manhua','manhua'],['Romance','romance']]
+  return `
+  ${hero ? `<section class="heroCard">
+    <img class="heroBg" src="${coverUrl(hero)}" alt=""/>
+    <div class="heroShade"></div>
+    <div class="heroBody">
+      <p class="heroGenres">${esc(genresOf(hero, 5).join(' · ').toUpperCase())}</p>
+      <h1>${esc(titleOf(hero))}</h1>
+      <p class="heroDesc">${esc(descOf(hero).slice(0, 180))}${descOf(hero).length > 180 ? '...' : ''}</p>
+      <button class="btn heroBtn" onclick="openManga('${hero.id}')">${icon('play', 16)} Ler agora, no app</button>
+      <button class="btn heroGhost" onclick="go('search')">${icon('grid', 16)} Catálogo completo</button>
+      <div class="heroDots">${heroes.map((_, i) => `<button class="${i === heroIdx ? 'on' : ''}" onclick="heroIdx=${i};render()" aria-label="Destaque ${i + 1}"></button>`).join('')}</div>
+    </div></section>` : ''}
+  <div class="typeChips">${chips.map(([label, t]) => `<button class="typeChip" onclick="quickType('${t}')">${icon(t === 'romance' ? 'heart' : 'library', 17)} ${label}</button>`).join('')}</div>
+  ${prog.length ? `<div class="sectionHead"><span class="sectionIcon">${icon('clock', 20)}</span><h2>Continuar lendo</h2><div class="sp"></div><button class="seeAll" onclick="go('library')">Biblioteca</button></div>
+  <div class="rail">${prog.slice(0, 8).map(progressCard).join('')}</div>` : ''}
+  ${adHtml()}
+  ${railHtml('Em alta agora', 'trending', homeData.trending)}
+  ${railHtml('Capítulos recentes', 'clock', homeData.recent)}`
 }
-window.doSearch = async () => { view = 'search'; $('#app').innerHTML = shell('<p class="muted">Pesquisando...</p>'); const q = $('#q')?.value || ''; await searchManga(q); render() }
+window.heroIdx = 0
+Object.defineProperty(window, 'heroIdx', { get: () => heroIdx, set: v => heroIdx = v })
+window.quickType = t => {
+  if (t === 'romance') { searchState = { ...searchState, q: '', type: 'all', genre: 'Romance', list: null } }
+  else searchState = { ...searchState, q: '', type: t, genre: 'all', list: null }
+  view = 'search'; render()
+}
+const SEARCH_GENRES = [['all','Todos'],['Action','Ação'],['Romance','Romance'],['Drama','Drama'],['Fantasy','Fantasia'],['Comedy','Comédia'],['Adventure','Aventura']]
+async function runSearch() {
+  const tag = searchState.genre !== 'all' ? await genreTagId(searchState.genre) : ''
+  const j = await md('/manga?' + mangaParams({ q: searchState.q, type: searchState.type, genreTag: tag, sort: searchState.sort, onlyPT: searchState.onlyPT, limit: '36' }).toString())
+  searchState.list = j.data || []
+  searchState.total = j.total || searchState.list.length
+  mangaCache = searchState.list
+  await loadRatings(searchState.list)
+}
 async function vSearch() {
-  if (!mangaCache.length) await searchManga('')
-  return `<h1>Buscar</h1><div class="search"><input id="q" placeholder="Nome da obra ou personagem..." onkeydown="if(event.key==='Enter')doSearch()"/><button class="btn" onclick="doSearch()">Pesquisar</button></div>
-  <div class="chips">${['Romance','Ação','Fantasia','Shounen','Manhwa','Casal'].map(c => `<button class="chip" onclick="document.getElementById('q').value='${c}';doSearch()">${c}</button>`).join('')}</div>${adHtml()}${mangaGrid(mangaCache)}`
+  if (!searchState.list) await runSearch()
+  const types = [['all','Todos'],['manga','Mangá'],['manhwa','Manhwa'],['manhua','Manhua']]
+  return `<h1 class="pageTitle">Buscar</h1>
+  <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input id="q" placeholder="Obra ou personagem (ex.: Solo Leveling)" value="${esc(searchState.q)}" onkeydown="if(event.key==='Enter')doSearch()"/><button class="btn" onclick="doSearch()">${icon('search', 16)} Pesquisar</button></div>
+  <div class="hotRow"><span class="hotLabel">${icon('trending', 15)} Em alta:</span>${['Solo Leveling','One Piece','Jujutsu Kaisen','Romance'].map(c => `<button class="chip" onclick="hotSearch('${c}')">${c}</button>`).join('')}</div>
+  <div class="chips">${types.map(([t, l]) => `<button class="chip ${searchState.type === t ? 'on' : ''}" onclick="setSearch('type','${t}')">${l}</button>`).join('')}</div>
+  <div class="chips">${SEARCH_GENRES.map(([g, l]) => `<button class="chip light ${searchState.genre === g ? 'onLight' : ''}" onclick="setSearch('genre','${g}')">${l}</button>`).join('')}</div>
+  <div class="sortRow"><label>Ordenar por</label>
+    <select id="sortSel" onchange="setSearch('sort',this.value)">
+      <option value="followed" ${searchState.sort === 'followed' ? 'selected' : ''}>Em alta</option>
+      <option value="rating" ${searchState.sort === 'rating' ? 'selected' : ''}>Nota</option>
+      <option value="latest" ${searchState.sort === 'latest' ? 'selected' : ''}>Capítulo recente</option>
+      <option value="created" ${searchState.sort === 'created' ? 'selected' : ''}>Novidades</option>
+    </select>
+    <div class="sp"></div><span class="muted">${searchState.total.toLocaleString('pt-BR')} obras</span></div>
+  <button class="ptToggle" onclick="togglePT()">
+    <span><b>Só obras em português</b><small>${searchState.onlyPT ? 'Mostrando só obra com capítulo em português. Toque para ver o catálogo inteiro.' : 'Mostrando o catálogo inteiro, inclusive sem português. Toque para filtrar.'}</small></span>
+    <span class="switch ${searchState.onlyPT ? 'on' : ''}"><i></i></span></button>
+  ${adHtml()}${mangaGrid(searchState.list)}`
 }
+window.doSearch = async () => { searchState.q = $('#q')?.value.trim() || ''; searchState.list = null; view = 'search'; render() }
+window.hotSearch = q => { searchState.q = q === 'Romance' ? '' : q; if (q === 'Romance') searchState.genre = 'Romance'; searchState.list = null; render() }
+window.setSearch = (k, v) => { searchState[k] = v; searchState.list = null; render() }
+window.togglePT = () => { searchState.onlyPT = !searchState.onlyPT; searchState.list = null; render() }
 window.openManga = async id => {
   $('#app').innerHTML = shell('<p class="muted">Abrindo obra...</p>')
   let m = mangaCache.find(x => x.id === id)
@@ -300,18 +464,42 @@ window.closeReader = () => { pageObserver?.disconnect(); $('#reader')?.remove() 
 
 async function vLibrary() {
   const [favs, prog] = await Promise.all([db.favs(), db.progress()])
-  return `<h1>Biblioteca</h1>${adHtml()}<h2>Continuar lendo</h2>
-  ${prog.length ? `<div class="grid">${prog.map(p => `<button class="card" onclick="openManga('${p.manga_id}')"><img src="${esc(p.cover_url || '/logo.webp')}"/><div><b>${esc(p.manga_title)}</b><small>Cap. ${esc(p.chapter_number)}</small></div></button>`).join('')}</div>` : '<p class="muted">Nada por aqui ainda. Bora ler?</p>'}
-  <h2>Favoritos</h2>${favs.length ? `<div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><img src="${esc(f.cover_url || '/logo.webp')}"/><div><b>${esc(f.manga_title)}</b></div></button>`).join('')}</div>` : '<p class="muted">Sem favoritos ainda.</p>'}`
+  return `<div class="pageHead"><span class="pageIcon">${icon('library', 26)}</span><h1>Biblioteca</h1></div>
+  <p class="pageSub">Continue de onde parou, capítulo e página, e suas obras favoritas.</p>
+  ${adHtml()}
+  <div class="sectionHead"><span class="sectionIcon plain">${icon('clock', 20)}</span><h2>Continuar lendo</h2><span class="muted sectionNote">· seu histórico de leitura</span></div>
+  ${prog.length ? `<div class="grid">${prog.map(progressCard).join('')}</div>` : '<p class="muted">Nada por aqui ainda. Bora ler?</p>'}
+  <div class="sectionHead"><span class="sectionIcon plain">${icon('heart', 20)}</span><h2>Favoritos</h2></div>
+  ${favs.length ? `<div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')}</div>` : '<p class="muted">Sem favoritos ainda.</p>'}`
 }
 async function vCommunity() {
-  const { data: people } = await supabase.from('profiles').select('id,username,avatar_url,vip_until').neq('id', user.id).limit(40)
+  const { data: people } = await supabase.from('profiles').select('id,username,display_name,avatar_url,vip_until').neq('id', user.id).limit(60)
   const { data: follows } = await supabase.from('follows').select('following_id').eq('follower_id', user.id)
   const following = new Set((follows || []).map(f => f.following_id))
-  return `<h1>Comunidade</h1><p class="muted">Segue leitores, vê o que eles estão lendo e convida pro dueto.</p>${adHtml()}
-  ${(people || []).map(p => `<div class="panel row person"><img class="avatar" style="width:52px;height:52px" src="${esc(p.avatar_url || '/logo.webp')}"/><b class="personName"><span class="uName">@${esc(p.username)}</span>${p.vip_until && new Date(p.vip_until) > new Date() ? '<span class="badge">VIP</span>' : ''}</b>
+  const q = communityQuery.toLowerCase()
+  const list = (people || []).filter(p => !q || (p.username + ' ' + (p.display_name || '')).toLowerCase().includes(q))
+  return `<div class="pageHead"><span class="pageIcon">${icon('users', 26)}</span><h1>Comunidade</h1></div>
+  <p class="pageSub">Siga outros leitores, veja o que eles comentam e descubra obras novas.</p>
+  <div class="communityCards">
+    <div class="miniCard"><span class="miniIcon">${icon('userPlus', 22)}</span><b>Siga leitores</b><p>Toque em Seguir e acompanhe quem lê o mesmo que você.</p></div>
+    <div class="miniCard"><span class="miniIcon">${icon('message', 22)}</span><b>Veja os comentários</b><p>O que quem você segue comentou aparece aqui no feed.</p></div>
+    <div class="miniCard"><span class="miniIcon">${icon('star', 22)}</span><b>Dê estrelas</b><p>Avalie as obras e ajude outros leitores a escolher.</p></div>
+  </div>
+  <div class="communityCards two">
+    <button class="bigCard" onclick="go('chat')"><span class="miniIcon">${icon('message', 22)}</span><b>Chat VIP</b><p>Convite "vem ler comigo" e dueto sincronizado</p></button>
+    <button class="bigCard" onclick="go('board')"><span class="miniIcon">${icon('heart', 22)}</span><b>Quadro privado</b><p>Só você e seu amor/amigo, com senha</p></button>
+  </div>
+  <button class="rankingBanner" onclick="go('ranking')"><span class="miniIcon">${icon('trophy', 24)}</span>
+    <span class="rankingText"><b>Ranking do mês — top 3 ganha VIP grátis</b><small>Meta de 50 capítulos no mês · 1º lugar 30 dias, 2º 15 dias, 3º 7 dias</small></span>
+    <span class="rankingArrow">›</span></button>
+  ${adHtml()}
+  <div class="sectionHead"><span class="sectionIcon plain">${icon('users', 20)}</span><h2>Leitores</h2></div>
+  <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input id="cq" placeholder="Buscar leitor pelo nome ou @usuário" value="${esc(communityQuery)}" oninput="communityQuery=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(render,450)"/></div>
+  ${list.map(p => `<div class="panel row person"><img class="avatar" style="width:52px;height:52px" src="${esc(p.avatar_url || '/logo.webp')}"/><b class="personName"><span class="uName">@${esc(p.username)}</span>${p.vip_until && new Date(p.vip_until) > new Date() ? '<span class="badge">VIP</span>' : ''}</b>
   <button class="btn small followBtn ${following.has(p.id) ? 'ghost' : ''}" onclick="toggleFollow('${p.id}')">${following.has(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') || '<p class="muted">Ainda sem outros leitores por aqui.</p>'}`
 }
+window.communityQuery = ''
+Object.defineProperty(window, 'communityQuery', { get: () => communityQuery, set: v => communityQuery = v })
 window.toggleFollow = async id => {
   const { data } = await supabase.from('follows').select('*').eq('follower_id', user.id).eq('following_id', id).maybeSingle()
   if (data) await supabase.from('follows').delete().eq('follower_id', user.id).eq('following_id', id)
@@ -319,31 +507,64 @@ window.toggleFollow = async id => {
   render()
 }
 async function vProfile() {
-  const [favs, prog] = await Promise.all([db.favs(), db.progress()])
+  if (!profile) profile = defaultProfile()
+  const [favs, prog, stats] = await Promise.all([db.favs(), db.progress(), readingStats()])
   const { count: followers } = await supabase.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', user.id)
   const { count: following } = await supabase.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', user.id)
-  return `<div class="profileHead"><img class="avatar" src="${esc(profile.avatar_url || '/logo.webp')}"/>
-  <div class="profileInfo"><h1 class="profileName"><span class="uName">@${esc(profile.username)}</span>${isVip() ? '<span class="badge">VIP</span>' : ''}${isAdmin() ? '<span class="badge">ADMIN</span>' : ''}</h1>
-  <p class="muted">${esc(profile.bio || 'ler sozinho nunca mais')}</p>
-  <div class="stats"><span><b>${prog.length}</b>obras</span><span><b>${followers || 0}</b>seguidores</span><span><b>${following || 0}</b>seguindo</span></div></div></div>
-  <div class="row" style="margin:14px 0"><button class="btn ghost" onclick="go('settings')">Editar perfil</button><button class="btn ghost" onclick="navigator.clipboard?.writeText(location.href);alert('Link copiado!')">Compartilhar</button></div>
-  <div class="chips"><button class="chip on" onclick="go('profile')">Lendo</button><button class="chip" onclick="go('library')">Favoritos</button>
-  <button class="chip" onclick="go('medals')">Medalhas</button><button class="chip" onclick="go('ranking')">Ranking</button>
+  const medalsGot = MEDALS.filter(m => stats[m.metric] >= m.goal && (!m.vip || isVip())).length
+  const ep = stats.chapters * 10 + stats.pages
+  const minutes = Math.floor(stats.pages / 2)
+  const banner = profile.banner_url || prog[0]?.cover_url || ''
+  const gridItems = profileTab === 'favs'
+    ? favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')
+    : prog.map(progressCard).join('')
+  return `<div class="profileTop">
+    <h1 class="profileUser"><span class="uName">@${esc(profile.username || 'leitor')}</span>${isVip() ? '<span class="badge big">VIP</span>' : ''}${isAdmin() ? '<span class="badge big">ADMIN</span>' : ''}</h1>
+    <div class="sp"></div>
+    <button class="iconBtn" onclick="navigator.clipboard?.writeText(location.href);alert('Link copiado!')" aria-label="Compartilhar">${icon('share', 21)}</button>
+    <button class="iconBtn" onclick="go('settings')" aria-label="Configurações">${icon('settings', 21)}</button></div>
+  <div class="profileBanner">${banner ? `<img src="${esc(banner)}" alt=""/>` : ''}<div class="bannerShade"></div></div>
+  <div class="profileMain">
+    <img class="profileAvatar" src="${esc(profile.avatar_url || '/logo.webp')}" alt=""/>
+    <div class="stats profileStats"><span><b>${prog.length}</b>obras</span><span><b>${followers || 0}</b>seguidores</span><span><b>${following || 0}</b>seguindo</span></div>
+  </div>
+  <p class="displayName">${esc(profile.display_name || profile.username || 'leitor')}</p>
+  <p class="profileBio">${esc(profile.bio || 'ler sozinho nunca mais')}</p>
+  <p class="profileMeta"><span>${icon('clock', 15)} ${minutes} min lendo</span><span class="ep">${icon('zap', 15)} ${ep} EP</span><span>${icon('medal', 15)} ${medalsGot} medalhas · ${stats.streak} dias seguidos</span></p>
+  <div class="row profileActions"><button class="btn ghost grow" onclick="go('settings')">Editar perfil</button><button class="btn ghost grow" onclick="navigator.clipboard?.writeText(location.href);alert('Link copiado!')">Compartilhar perfil</button></div>
+  ${isAdmin() ? `<button class="btn adminBtn" onclick="go('admin')">${icon('shield', 18)} Painel admin</button>` : ''}
+  <div class="chips profileLinks"><button class="chip" onclick="go('medals')">Medalhas</button><button class="chip" onclick="go('ranking')">Ranking</button>
   <button class="chip" onclick="go('chat')">Chat VIP</button><button class="chip" onclick="go('board')">Quadro privado</button>
-  ${isAdmin() ? `<button class="chip" onclick="go('admin')">Painel admin</button>` : ''}</div>
-  <div class="grid">${prog.map(p => `<button class="card" onclick="openManga('${p.manga_id}')"><img src="${esc(p.cover_url || '/logo.webp')}"/><div><b>${esc(p.manga_title)}</b></div></button>`).join('') || '<p class="muted">Nenhuma leitura ainda.</p>'}</div>
+  ${isLibraryMember ? `<button class="chip" onclick="go('private')">Nossa biblioteca</button>` : ''}</div>
+  <div class="profileTabs">
+    <button class="${profileTab === 'grid' ? 'on' : ''}" onclick="profileTab='grid';render()" aria-label="Lendo">${icon('grid', 24)}</button>
+    <button class="${profileTab === 'favs' ? 'on' : ''}" onclick="profileTab='favs';render()" aria-label="Favoritos">${icon('heart', 24)}</button>
+    <button onclick="go('settings')" aria-label="Configurações">${icon('settings', 24)}</button></div>
+  <div class="grid">${gridItems || '<p class="muted">Nenhuma leitura ainda. Bora ler?</p>'}</div>
   <br><button class="btn ghost" onclick="logout()">Sair da conta</button>`
 }
+window.profileTab = 'grid'
+Object.defineProperty(window, 'profileTab', { get: () => profileTab, set: v => profileTab = v })
 async function vSettings() {
-  return `<h1>Configurações</h1><div class="panel"><label>Username</label><input id="username" value="${esc(profile.username)}"/><br><br>
+  if (!profile) profile = defaultProfile()
+  return `<h1 class="pageTitle">Configurações</h1><div class="panel"><label>Username</label><input id="username" value="${esc(profile.username || '')}"/><br><br>
+  <label>Nome de exibição</label><input id="displayName" value="${esc(profile.display_name || '')}" placeholder="Ex.: zorak rs"/><br><br>
   <label>Bio</label><input id="bio" value="${esc(profile.bio || '')}"/><br><br>
   <label>Foto de perfil (URL)</label><input id="avatar" value="${esc(profile.avatar_url || '')}"/><br><br>
+  <label>Banner do perfil (URL)</label><input id="banner" value="${esc(profile.banner_url || '')}"/><br><br>
   <button class="btn" onclick="saveProfile()">Salvar</button><p id="msg"></p></div>
   <div class="panel"><h3>Trocar senha</h3><input id="newpass" type="password" placeholder="Nova senha"/><br><br><button class="btn ghost" onclick="changePass()">Trocar senha</button></div>`
 }
 window.saveProfile = async () => {
-  const { error } = await supabase.from('profiles').update({ username: $('#username').value.trim(), bio: $('#bio').value, avatar_url: $('#avatar').value }).eq('id', user.id)
-  $('#msg').textContent = error ? error.message : 'Salvo!'; await loadProfile()
+  const base = { username: $('#username').value.trim(), bio: $('#bio').value, avatar_url: $('#avatar').value }
+  let { error } = await supabase.from('profiles').update({ ...base, display_name: $('#displayName').value, banner_url: $('#banner').value }).eq('id', user.id)
+  if (error && /display_name|banner_url|column/i.test(error.message || '')) {
+    // Banco antigo sem as colunas novas: salva o básico sem quebrar.
+    ;({ error } = await supabase.from('profiles').update(base).eq('id', user.id))
+    if (!error) profile = { ...profile, ...base, display_name: $('#displayName').value, banner_url: $('#banner').value }
+  }
+  $('#msg').textContent = error ? error.message : 'Salvo!'
+  if (!error) await loadProfile()
 }
 window.changePass = async () => { const { error } = await supabase.auth.updateUser({ password: $('#newpass').value }); alert(error ? error.message : 'Senha trocada!') }
 

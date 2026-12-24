@@ -12,6 +12,9 @@ create table if not exists public.profiles (
   vip_until timestamptz,
   created_at timestamptz default now()
 );
+alter table public.profiles add column if not exists display_name text;
+alter table public.profiles add column if not exists banner_url text;
+
 create table if not exists public.favorites (
   id uuid primary key default gen_random_uuid(), user_id uuid references public.profiles(id) on delete cascade,
   manga_id text not null, manga_title text, cover_url text, created_at timestamptz default now(),

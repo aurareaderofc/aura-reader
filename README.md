@@ -3,7 +3,9 @@
 App preto com vermelho neon, mesma cara e mesmos fluxos do Aura Reader atual:
 abertura com a logo grande diminuindo, entrar/criar conta obrigatório antes de usar,
 confirmação de e-mail, perfil estilo Instagram, busca com botão **Pesquisar**,
-catálogo via API pública do MangaDex (capas e capítulos lendo dentro do app,
+catálogo via API pública do MangaDex por proxy serverless (`mangadex-proxy.mjs`,
+User-Agent próprio e cache — o navegador não chama a API direto, senão dá 403;
+capas e capítulos lendo dentro do app,
 português primeiro), biblioteca/favoritos/continuar lendo, comentários, estrelas,
 seguir, comunidade, medalhas, ranking mensal top 3, chat VIP de convite, dueto,
 quadro privado com senha, anúncios para não-VIP, VIP **R$ 9,90/mês** e
@@ -11,3 +13,116 @@ quadro privado com senha, anúncios para não-VIP, VIP **R$ 9,90/mês** e
 painel admin em aba separada e **biblioteca privada de PDFs só para contas
 autorizadas pelo admin** (bloqueio no banco/RLS e no Storage; quem não foi
 autorizado não vê, não acha na pesquisa e não abre).
+
+Custo pra começar: **zero** (planos grátis de GitHub, Netlify e Supabase).
+
+## Passo a passo
+
+### 1. Supabase (banco, login, arquivos)
+1. Cria conta em supabase.com e um projeto novo (região São Paulo se tiver).
+2. **SQL Editor** → cola todo o `schema.sql` → **Run**.
+3. **Authentication → Providers → Email**: deixa ligado e com
+   **Confirm email** ativado (é a confirmação de conta).
+4. **Authentication → URL Configuration**: coloca a URL do teu site no Netlify
+   em *Site URL* (depois do passo 3, volta aqui e ajusta).
+5. **Project Settings → API**: copia `Project URL`, `anon public` e
+   `service_role` (a service_role é secreta, nunca vai pro GitHub).
+
+### 2. GitHub
+1. Cria um repositório novo (pode ser privado).
+> Estrutura achatada: todos os arquivos ficam na raiz do repositório, sem pastas. No build, as funções `.mjs` da raiz são copiadas para `netlify/functions/` automaticamente.
+
+2. Sobe todos os arquivos desta pasta (sem `node_modules`, sem `.env`).
+
+### 3. Netlify
+1. netlify.com → **Add new site → Import an existing project → GitHub** →
+   escolhe o repositório.
+2. Build command: `npm run build` · Publish directory: `dist`
+   (o `netlify.toml` já deixa isso pronto).
+3. **Site settings → Environment variables**, cadastra:
+   - `VITE_SUPABASE_URL` = Project URL do Supabase
+   - `VITE_SUPABASE_ANON_KEY` = anon public
+   - `SUPABASE_URL` = Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` = service_role (secreta)
+   - `MERCADO_PAGO_ACCESS_TOKEN` = Access Token de produção (APP_USR-..., secreto)
+   - `BREVO_API_KEY` = chave da Brevo (secreta)
+   - `BREVO_SENDER_EMAIL` = aurareaderofc@gmail.com (remetente verificado)
+   - `BREVO_SENDER_NAME` = Aura Reader
+   - `RANKING_CRON_SECRET` = um segredo longo só seu (teste manual do prêmio do ranking)
+4. **Deploys → Trigger deploy** pra publicar com as variáveis.
+
+### 4. Virar admin
+1. Abre o site, cria tua conta com teu e-mail e confirma no e-mail.
+2. No Supabase → SQL Editor, roda (troca o e-mail se precisar):
+   ```sql
+   update public.profiles set is_admin = true,
+     vip_until = now() + interval '10 years'
+   where email = 'aurareaderofc@gmail.com';
+   ```
+3. Entra de novo: aparece **Painel admin** no perfil e a aba
+   **Nossa biblioteca**. No painel você autoriza o e-mail dela e envia os PDFs.
+
+### 5. Mercado Pago
+Usa a mesma aplicação **Aura Reader** (Checkout Transparente / API de
+Pagamentos) que você já criou: copia o Access Token de produção e cola só na
+variável `MERCADO_PAGO_ACCESS_TOKEN` do Netlify. Confere se a conta tem chave
+Pix cadastrada. O Pix aparece dentro do app e o VIP ativa sozinho quando o
+pagamento confirma (o app confere a cada 5 segundos na tela do Pix).
+
+## O que está completo
+- Visual preto/vermelho neon, logo, abertura com logo diminuindo e barra.
+- Login/cadastro obrigatório, confirmação de e-mail (Supabase Auth),
+  esqueci minha senha com senha temporária por e-mail bonito via Brevo.
+- Catálogo MangaDex: busca com botão Pesquisar, capas, tela da obra,
+  capítulos em português primeiro lendo dentro do app, continuar lendo,
+  favoritos, comentários, estrelas, seguir/comunidade.
+- Perfil estilo Instagram, configurações, trocar senha.
+- VIP 9,90/39,90 com QR Pix dentro do app (funções serverless; token só em
+  variável de ambiente) e ativação automática ao aprovar.
+- Anúncios para não-VIP (campanhas internas; sem rede externa pagando ainda).
+- Ranking mensal top 3 com prêmio automático, chat VIP de convite, dueto
+  com rolagem sincronizada em tempo real (Supabase Realtime: quem convidou
+  rola, o outro acompanha página e capítulo), quadro privado com senha.
+- 1.000 medalhas completas: 100 personagens de várias obras, 5 poses
+  estilizadas por personagem, título = nome da medalha, descrição
+  "...como [personagem] de [obra]", 300 grátis e 700 VIP, metas difíceis
+  de páginas únicas/capítulos/sequência. Página repetida não conta e
+  capítulo só conta com 5+ páginas únicas lidas.
+- Biblioteca privada: upload de PDFs pelo painel admin (páginas extraídas no
+  aparelho e guardadas no Storage privado), autorização por e-mail,
+  RLS + Storage bloqueando qualquer outra conta.
+- Painel admin separado: usuários, dar VIP, autorizar biblioteca, enviar
+  PDFs, apagar obras.
+
+## O que é esqueleto / pendente (honestidade)
+- **Sem botão de traduzir** (decisão do dono): capítulo sem português fica
+  em inglês mesmo.
+- **Anúncios**: só campanhas internas do VIP; rede de publicidade externa
+  pagando não está conectada.
+- **E-mail de confirmação** usa o modelo do Supabase (dá pra deixar bonito
+  em Authentication → Email Templates). O de senha temporária já vai bonito
+  pela Brevo.
+- **Ícone do PWA** usa a logo em WebP; alguns aparelhos preferem PNG 512 —
+  troca depois se quiser.
+- Catálogo depende do que a fonte pública tem traduzido: obra famosa pode
+  ter capítulo faltando ou só em inglês. Nada de conteúdo pirata embutido.
+
+## Prêmio do ranking (automático)
+A função `ranking-prize.mjs` é agendada no próprio
+Netlify (`export const config = { schedule: '5 3 1 * *' }`): roda dia 1 de
+cada mês, conta os capítulos concluídos do mês anterior e entrega VIP
+30/15/7 dias ao top 3 que bateu a meta de 50 capítulos, registrando em
+`ranking_awards` (rodar de novo não premia duas vezes). Não precisa
+configurar nada além de publicar; pra testar na mão, faz POST na função com
+o header `x-cron-secret` igual à variável `RANKING_CRON_SECRET`.
+
+## Segurança
+- Nenhuma chave secreta no código nem no GitHub: só variáveis de ambiente.
+- A biblioteca privada é bloqueada no servidor (RLS + Storage privado com
+  link assinado). Não existe opção de abrir para todos — por desenho.
+- Não suba PDFs de obras comerciais para uso público/comercial; a biblioteca
+  é para uso privado das contas autorizadas.
+
+> Atualização visual: rode o `schema.sql` de novo no SQL Editor do Supabase
+> (ele só adiciona as colunas `display_name` e `banner_url` em `profiles`,
+> sem apagar nada) para nome de exibição e banner do perfil salvirem no banco.
