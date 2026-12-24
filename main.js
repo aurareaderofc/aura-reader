@@ -525,11 +525,24 @@ function railHtml(title, iconName, list, viewAll = 'search') {
 async function render() {
   const app = $('#app')
   if (!supabase) { app.innerHTML = `<div class="auth panel"><img src="/logo.webp"/><h2>Configuração pendente</h2><p class="muted">Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no Netlify e publique de novo. Passo a passo no README.</p></div>`; return }
+  if (!isAdmin()) {
+    try {
+      const { data: st } = await supabase.from('app_settings').select('value').eq('key', 'maintenance').maybeSingle()
+      if (st?.value?.on) { app.innerHTML = `<div class="authWrap"><div class="authCard maintCard"><img class="authLogo" src="/logo.webp" alt="Aura Reader"/><h2>App em manutenção</h2><p class="muted">${esc(st.value.msg || 'Estamos atualizando o Aura Reader pra deixar tudo melhor. Volta daqui a pouquinho, leitor. 🔥')}</p><button class="btn" onclick="render()">Tentar de novo</button></div></div>`; startMaintWatch(); return }
+    } catch {}
+  }
   if (!user) return renderAuth()
   if (!user.email_confirmed_at) { renderOtp(user.email); return }
+  if (!isAdmin()) {
+    try {
+      const { data: st } = await supabase.from('app_settings').select('value').eq('key', 'maintenance').maybeSingle()
+      if (st?.value?.on) { app.innerHTML = `<div class="authWrap"><div class="authCard maintCard"><img class="authLogo" src="/logo.webp" alt="Aura Reader"/><h2>App em manutenção</h2><p class="muted">${esc(st.value.msg || 'Estamos atualizando o Aura Reader pra deixar tudo melhor. Volta daqui a pouquinho, leitor. 🔥')}</p><button class="btn" onclick="render()">Tentar de novo</button></div></div>`; return }
+    } catch {}
+  }
+  checkAppUpdate()
   const views = { home: vHome, search: vSearch, library: vLibrary, community: vCommunity, profile: vProfile, vip: vVip, private: vPrivate, admin: vAdmin, medals: vMedals, ranking: vRanking, chat: vChat, board: vBoard, settings: vSettings, customize: vCustomize, notifications: vNotifications, appearance: vAppearance, about: vAbout, support: vSupport, data: vData, publicProfile: vPublicProfile, group: vGroup }
   app.innerHTML = shell(auraLoad('Carregando', 'Um instante, leitor...'))
-  try { app.innerHTML = shell(await (views[view] || vHome)()) } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
+  try { app.innerHTML = shell(await (views[view] || vHome)()); maybeAskPush() } catch (e) { app.innerHTML = shell(`<div class="panel errorPanel"><p class="err">${esc(/MangaDex|fetch|network/i.test(e.message || '') ? 'O catálogo não respondeu agora. Tenta de novo em instantes.' : e.message)}</p><button class="btn" onclick="render()">Tentar de novo</button></div>`) }
 }
 window.render = render
 window.logout = async () => { await supabase.auth.signOut(); user = null; profile = null; render() }
@@ -1915,6 +1928,20 @@ async function vAdmin() {
     <div><b>${vipCount}</b><small>VIP ativos</small></div>
     <div><b>${mems.length}</b><small>na biblioteca</small></div>
   </div>
+  <section class="panel"><h3>${icon('shield', 19)} Manutenção</h3>
+    <p class="muted">Ligada, só admin entra. Todo mundo vê a tela de manutenção.</p>
+    <input id="maintMsg" placeholder="Mensagem (opcional)"/><br><br>
+    <label class="muted">Agendar atualização (avisa 1h antes pra todos)</label><br>
+    <input id="maintAt" type="datetime-local"/><br><br>
+    <button class="btn ghost" onclick="scheduleMaintenance()">Agendar aviso</button><br><br>
+    <button class="btn" onclick="setMaintenance(true)">Ligar manutenção</button>
+    <button class="btn ghost" onclick="setMaintenance(false)">Desligar</button>
+  </section>
+  <section class="panel"><h3>${icon('bell', 19)} Notificação pra todos</h3>
+    <input id="pushTitle" placeholder="Título" value="Aura Reader"/><br><br>
+    <input id="pushBody" placeholder="Texto da notificação"/><br><br>
+    <button class="btn" onclick="adminPushAll()">Mandar notificação pra todos</button><p class="muted" id="pushMsg"></p>
+  </section>
   <section class="panel"><h3>${icon('crown', 19)} Usuários e VIP</h3>
     <div class="search"><input id="adminSearch" placeholder="Buscar por @, nome ou e-mail..." value="${esc(adminQuery)}" oninput="filterAdminUsers(this.value)"/></div>
     <div id="adminUsers">${list.map(userCard).join('') || '<p class="muted">Nenhum usuário ainda.</p>'}</div>
@@ -2558,3 +2585,67 @@ async function boot() {
   render()
 }
 boot()
+
+window.adminPushAll = async () => {
+  const title = $('#pushTitle')?.value || 'Aura Reader', body = $('#pushBody')?.value || ''
+  if (!body) { toast('Escreve o texto da notificação'); return }
+  const { data: { session } } = await supabase.auth.getSession()
+  const r = await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ title, body, url: '/', all: true }) })
+  const j = await r.json().catch(() => ({}))
+  const el = $('#pushMsg'); if (el) el.textContent = r.ok ? `Enviada pra ${j.sent || 0} aparelho(s).` : 'Erro: ' + (j.error || r.status)
+}
+
+let pushAsked = false
+function maybeAskPush() {
+  if (pushAsked || !user || !('Notification' in window) || Notification.permission !== 'default') return
+  try { if (Date.now() - (+localStorage.getItem('aura-push-ask') || 0) < 86400000) return } catch {}
+  pushAsked = true
+  const d = document.createElement('div')
+  d.id = 'pushAsk'
+  d.innerHTML = `<div class="pushAskCard"><img src="/logo.webp" alt=""/><h3>Ativar notificações?</h3><p>Capítulo novo dos teus favoritos, VIP e avisos do Aura Reader direto no celular.</p><button class="btn" onclick="acceptPush()">Aceitar notificações</button><button class="authLink" onclick="dismissPush()">Agora não</button></div>`
+  document.body.appendChild(d)
+}
+window.dismissPush = () => { try { localStorage.setItem('aura-push-ask', Date.now()) } catch {}; document.querySelector('#pushAsk')?.remove() }
+window.acceptPush = async () => { document.querySelector('#pushAsk')?.remove(); await enablePush() }
+
+window.setMaintenance = async (on) => {
+  const msg = $('#maintMsg')?.value || ''
+  const { error } = await supabase.from('app_settings').upsert({ key: 'maintenance', value: { on, msg }, updated_at: new Date().toISOString() })
+  toast(error ? 'Erro: ' + error.message : on ? 'Manutenção LIGADA. Só admin entra.' : 'Manutenção desligada. App liberado.', !error)
+}
+const APP_VERSION = '2026.12.24-3'
+let updateChecked = false
+function checkAppUpdate() {
+  if (updateChecked) return; updateChecked = true
+  try {
+    const old = localStorage.getItem('aura-version')
+    if (old && old !== APP_VERSION) toast('Aura Reader atualizado! Novidades no ar 🔥', true)
+    localStorage.setItem('aura-version', APP_VERSION)
+  } catch {}
+}
+
+let maintWatch = null
+function startMaintWatch() {
+  if (maintWatch) return
+  maintWatch = setInterval(async () => {
+    try {
+      const { data: st } = await supabase.from('app_settings').select('value').eq('key', 'maintenance').maybeSingle()
+      if (!st?.value?.on) { clearInterval(maintWatch); maintWatch = null; render() }
+    } catch {}
+  }, 20000)
+}
+setInterval(async () => {
+  if (isAdmin() || document.querySelector('.maintCard')) return
+  try {
+    const { data: st } = await supabase.from('app_settings').select('value').eq('key', 'maintenance').maybeSingle()
+    if (st?.value?.on) render()
+  } catch {}
+}, 60000)
+
+window.scheduleMaintenance = async () => {
+  const at = $('#maintAt')?.value
+  if (!at) { toast('Escolhe data e hora'); return }
+  const msg = $('#maintMsg')?.value || ''
+  const { error } = await supabase.from('app_settings').upsert({ key: 'maintenance_schedule', value: { at: new Date(at).toISOString(), msg, notified: false }, updated_at: new Date().toISOString() })
+  toast(error ? 'Erro: ' + error.message : 'Agendado! Aviso vai 1h antes pra todos.', !error)
+}

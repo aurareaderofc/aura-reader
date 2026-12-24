@@ -751,3 +751,10 @@ create table if not exists public.push_subscriptions (
 alter table public.push_subscriptions enable row level security;
 drop policy if exists push_own on public.push_subscriptions;
 create policy push_own on public.push_subscriptions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create table if not exists public.app_settings (key text primary key, value jsonb not null default '{}', updated_at timestamptz default now());
+alter table public.app_settings enable row level security;
+drop policy if exists settings_read on public.app_settings;
+create policy settings_read on public.app_settings for select using (true);
+drop policy if exists settings_admin on public.app_settings;
+create policy settings_admin on public.app_settings for all using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin)) with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin));
+insert into public.app_settings (key, value) values ('maintenance', '{"on":false,"msg":""}') on conflict (key) do nothing;
