@@ -1,5 +1,4 @@
-import * as webpushNs from 'web-push'
-const webpush = webpushNs.default || webpushNs
+import { sendPush } from './_push.js'
 import { admin as supa, json } from './_supa.js'
 
 export async function onRequestPost({ request, env }) {
@@ -11,19 +10,17 @@ export async function onRequestPost({ request, env }) {
   if (!user) return json({ error: 'login inválido' }, 401)
   const { title, body, url, user_id, all } = await request.json().catch(() => ({}))
   const target = user_id || user.id
-  // só manda pra si mesmo, ou admin manda pra outro / pra todos
+  // só manda pra si mesmo, ou admin manda pra outro
   if (all || target !== user.id) {
     const { data: p } = await db.from('profiles').select('is_admin').eq('id', user.id).maybeSingle()
     if (!p?.is_admin) return json({ error: 'sem permissão' }, 403)
   }
   if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return json({ error: 'push em ativação' }, 503)
-  webpush.setVapidDetails('mailto:aurareaderofc@gmail.com', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
-  let q = db.from('push_subscriptions').select('*'); if (!all) q = q.eq('user_id', target); const { data: subs } = await q
+    let q = db.from('push_subscriptions').select('*'); if (!all) q = q.eq('user_id', target); const { data: subs } = await q
   let sent = 0
   for (const s of subs || []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title: title || 'Aura Reader', body: body || '', url: url || '/' }))
+      await sendPush({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, { title: title || 'Aura Reader', body: body || '', url: url || '/' }, { subject: 'mailto:aurareaderofc@gmail.com', publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY })
       sent++
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
