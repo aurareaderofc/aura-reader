@@ -7,7 +7,3 @@ compatibility_flags = ["nodejs_compat"]
 
 # Variáveis: configurar no painel Cloudflare (Settings > Variables and secrets),
 # NUNCA aqui. Lista completa no README.
-
-[vars]
-VITE_SUPABASE_URL = "https://pgolmystllwrusdpnlhp.supabase.co"
-VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnb2xteXN0bGx3cnVzZHBubGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ4NjI2NDcsImV4cCI6MjEwMDQzODY0N30.aJzzyiUxkixFLTD9vYEDdhr0weqiwdJrwqdVin4ge4"
