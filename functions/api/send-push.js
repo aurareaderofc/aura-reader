@@ -1,6 +1,6 @@
-import webpush from 'web-push'
-import { supa, json } from './_supa.js'
-
+import * as webpushModule from 'web-push'
+const webpush = webpushModule.default || webpushModule
+import { admin as supa, json } from './_supa.js'
 export async function onRequestPost({ request, env }) {
   const auth = request.headers.get('Authorization') || ''
   const token = auth.replace('Bearer ', '')
