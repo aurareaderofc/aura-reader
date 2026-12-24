@@ -4,9 +4,9 @@ export async function onRequestPost({ request, env }) {
   const db = supa(env)
   const { data: st } = await db.from('app_settings').select('value').eq('key', 'maintenance_schedule').maybeSingle()
   const v = st?.value
-  if (!v?.at || v.notified) return json({ ok: true, sent: 0, reason: 'nada agendado' })
+  if (!v?.at || v.notified) return json(200, { ok: true, sent: 0, reason: 'nada agendado' })
   const when = new Date(v.at).getTime(), now = Date.now()
-  if (when - now > 3600000 || when < now) return json({ ok: true, sent: 0, reason: 'fora da janela' })
+  if (when - now > 3600000 || when < now) return json(200, { ok: true, sent: 0, reason: 'fora da janela' })
   const hora = new Date(v.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
     const { data: subs } = await db.from('push_subscriptions').select('*')
   let sent = 0
@@ -17,5 +17,5 @@ export async function onRequestPost({ request, env }) {
     } catch {}
   }
   await db.from('app_settings').upsert({ key: 'maintenance_schedule', value: { ...v, notified: true } })
-  return json({ ok: true, sent })
+  return json(200, { ok: true, sent })
 }
