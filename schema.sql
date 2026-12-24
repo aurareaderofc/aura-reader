@@ -739,3 +739,15 @@ grant execute on function public.group_ranking(uuid) to authenticated, anon;
 -- Perfil colorido VIP estilo Discord + enfeite de anime (2026-12-24)
 alter table public.profiles add column if not exists profile_theme text default 'none';
 alter table public.profiles add column if not exists profile_decoration text default 'none';
+
+-- Push notifications (celular, app fechado)
+create table if not exists public.push_subscriptions (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text primary key,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists push_own on public.push_subscriptions;
+create policy push_own on public.push_subscriptions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
