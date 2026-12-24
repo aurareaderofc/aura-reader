@@ -359,6 +359,25 @@ async function loadCompleted(mangaId) {
   } catch {}
   return completedChapters
 }
+let chapterProgress = {}
+const chapterProgressKey = () => 'aura-chapter-progress-' + (user?.id || 'anon')
+function loadChapterProgress(mangaId) {
+  try { const all=JSON.parse(localStorage.getItem(chapterProgressKey())||'{}'); chapterProgress=all[mangaId]||{} } catch { chapterProgress={} }
+  return chapterProgress
+}
+function saveChapterProgress(mangaId, chapterId, page, total) {
+  if (!mangaId || !chapterId || !total) return
+  const pct=Math.min(100, Math.round(page/total*100))
+  try {
+    const all=JSON.parse(localStorage.getItem(chapterProgressKey())||'{}')
+    all[mangaId]=all[mangaId]||{}
+    const cur=all[mangaId][chapterId]
+    if (!cur || pct>cur.pct) all[mangaId][chapterId]={page,total,pct}
+    localStorage.setItem(chapterProgressKey(), JSON.stringify(all))
+    chapterProgress=all[mangaId]
+  } catch {}
+}
+const chapterPct = c => completedChapters.has(c.id) ? 100 : (chapterProgress[c.id]?.pct || 0)
 const db = {
   async favs() {
     try { const { data } = await supabase.from('favorites').select('*').eq('user_id', user.id).order('created_at', { ascending: false }); return data || [] }
@@ -681,9 +700,9 @@ function chapterListHtml() {
   const list = chapters.map((c, i) => [c, i]).filter(([c]) => !q ||
     String(c.attributes.chapter || '').includes(q) || (c.attributes.title || '').toLowerCase().includes(q))
   if (!list.length) return '<p class="muted">Nenhum capítulo encontrado nessa busca.</p>'
-  return list.map(([c, i]) => { const done = completedChapters.has(c.id); return `<button class="chapter ${done ? 'chapterDone' : ''}" onclick="readChapter(${i})">
+  return list.map(([c, i]) => { const done = completedChapters.has(c.id); const pct = chapterPct(c); return `<button class="chapter ${done ? 'chapterDone' : ''}" style="--pct:${pct}%" onclick="readChapter(${i})">
     <span class="chapterCheck">${done ? '✓' : ''}</span>
-    <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter || i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done ? '<small class="doneLabel">Lido</small>' : ''}</span>
+    <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter || i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done ? '<small class="doneLabel">Lido</small>' : pct ? `<small class="doneLabel">Lendo · ${pct}%</small><span class="chapterBar"><i style="width:${pct}%"></i></span>` : ''}</span>
     <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')
 }
 window.filterChapters = v => { chapterQuery = v; const el = $('#chapterList'); if (el) el.innerHTML = chapterListHtml() }
@@ -694,7 +713,7 @@ window.openManga = async id => {
   if (!m) { const j = await md(`/manga/${id}?includes[]=cover_art`); m = j.data }
   currentManga = m
   chapterQuery = ''; descOpen = false
-  const [chs, favs] = await Promise.all([loadChapters(id), db.favs(), loadCompleted(id)])
+  const [chs, favs] = await Promise.all([loadChapters(id), db.favs(), loadCompleted(id), Promise.resolve(loadChapterProgress(id))])
   const isFav = favs.some(f => f.manga_id === id)
   const desc = descOf(m)
   const { data: comments } = await supabase.from('comments').select('*,profiles(username,avatar_url,vip_until,is_admin)').eq('manga_id', id).order('created_at', { ascending: false }).limit(30)
@@ -1043,10 +1062,10 @@ window.openChapterDrawer = () => {
       <button class="iconCircle" onclick="closeChapterDrawer()" aria-label="Fechar">${icon('x', 19)}</button></div>
     <div class="search big"><span class="searchIc">${icon('search', 19)}</span>
       <input placeholder="Buscar capítulo" inputmode="numeric" oninput="filterDrawer(this.value)"/></div>
-    <div id="drawerList">${chapters.map((c, i) => { const done=completedChapters.has(c.id); return `<button class="chapter ${done?'chapterDone':''}" data-num="${esc(c.attributes.chapter ?? i + 1)}"
-      style="${i === st.index ? 'border-color:var(--red)' : ''}" onclick="closeChapterDrawer();readChapter(${i})">
+    <div id="drawerList">${chapters.map((c, i) => { const done=completedChapters.has(c.id); const pct=chapterPct(c); return `<button class="chapter ${done?'chapterDone':''}" data-num="${esc(c.attributes.chapter ?? i + 1)}"
+      style="--pct:${pct}%;${i === st.index ? 'border-color:var(--red)' : ''}" onclick="closeChapterDrawer();readChapter(${i})">
       <span class="chapterCheck">${done?'✓':''}</span>
-      <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter ?? i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done?'<small class="doneLabel">Lido</small>':''}</span>
+      <span class="chapterMain"><b>Capítulo ${esc(c.attributes.chapter ?? i + 1)}</b>${c.attributes.title ? `<small>${esc(c.attributes.title)}</small>` : ''}${done?'<small class="doneLabel">Lido</small>':pct?`<small class="doneLabel">Lendo · ${pct}%</small><span class="chapterBar"><i style="width:${pct}%"></i></span>`:''}</span>
       <span class="langBadge">${esc((c.attributes.translatedLanguage || '').toUpperCase())}</span></button>` }).join('')}</div>
   </aside>`)
 }
@@ -1097,6 +1116,7 @@ function markPageSeen(page) {
       : Math.abs(readerState.page - page) <= 1
     if (stillHere) sendPageEvent(manga, chapter, page, totalPages, 'confirm')
   }, 2600)
+  saveChapterProgress(manga.id, chapter.id, page, totalPages)
   if (page === totalPages) markChapterCompleted(manga.id, chapter.id)
   if (page % 4 === 0 || page === totalPages) db.saveProgress(manga, chapter, page)
 }
