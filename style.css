@@ -238,3 +238,87 @@ body{background:#000}
  .sectionHead h2{font-size:19px}
  .sectionNote{font-size:12.5px}
 }
+
+/* ===== Correções: obra, leitor, medalhas, configurações/personalizar ===== */
+.workHero{position:relative;border:1px solid #6d0d14;border-radius:24px;overflow:hidden;margin:12px 0 14px;box-shadow:0 0 30px rgba(255,30,45,.2)}
+.workHeroBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;filter:blur(2px) brightness(.55)}
+.workHeroShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.88))}
+.workHeroBody{position:relative;display:flex;gap:16px;padding:20px;align-items:flex-end}
+.workCoverBig{width:128px;flex:0 0 128px;aspect-ratio:2/3;object-fit:cover;border-radius:16px;border:1px solid #5a0d14;box-shadow:0 12px 34px rgba(0,0,0,.7)}
+.workHeroInfo{flex:1;min-width:0}
+.workMeta{color:#f3e9e9;margin:7px 0 0;font-size:14.5px}
+.workMeta .star{color:var(--red2)}
+.workDesc{margin:0 0 14px;color:#e8dcdc;line-height:1.55;font-size:15px}
+.workDesc p{margin:0}
+.workDesc p.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.linkBtn{background:none;border:0;color:var(--red2);font-weight:800;padding:8px 0;font-size:15px}
+.workActions{display:flex;gap:10px;flex-wrap:wrap}
+.workActions .btn{display:inline-flex;align-items:center;gap:8px;border-radius:99px;padding:14px 20px}
+.rateRow{display:flex;align-items:center;gap:12px;margin:16px 0 4px;font-weight:700}
+.stars{display:inline-flex;gap:2px}
+.starBtn{background:none;border:0;color:#5a4a4d;padding:3px;display:flex}
+.starBtn.on{color:var(--red2);filter:drop-shadow(0 0 8px rgba(255,30,45,.7))}
+.starBtn.on .ic polygon{fill:currentColor}
+.chapter{align-items:center;gap:12px}
+.chapterMain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.chapterMain small{color:#c9a9a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.langBadge{flex:0 0 auto;background:#241a1c;border:1px solid #3a2a2c;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:800}
+.pageWrap{margin:0 auto;max-width:900px;position:relative;background:#0a0a0a;min-height:220px;display:flex;align-items:center;justify-content:center}
+.pageWrap .pageLoading{position:absolute;color:#c9a9a9;font-size:14px;text-align:center;padding:20px}
+.pageWrap.loaded{min-height:0;background:none}
+.pageWrap.loaded .pageLoading{display:none}
+.pageWrap.failed{min-height:220px}
+.reader img.page{width:100%;display:block;position:relative}
+.medalArt{position:relative;overflow:hidden;padding:0}
+.medalArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.medalArt small{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.88));padding:10px 2px 3px;text-align:center;font-size:9.5px}
+.settingsCard{background:#0d0d0d;border:1px solid #241a1c;border-radius:24px;padding:20px;margin:16px 0}
+.settingsTitle{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:20px}
+.settingsTitleIcon{color:var(--red2);display:inline-flex}
+.settingsCard label{color:#e6dcdc;font-size:14px;font-weight:600}
+.settingsCard input,.settingsCard textarea{margin-top:7px;background:#050505;border-color:#2a1d20;border-radius:15px}
+.settingsHr{border:0;border-top:1px solid #241a1c;margin:20px 0}
+.settingsNote{font-size:13.5px;line-height:1.5}
+.settingsLabel{letter-spacing:.08em;font-size:13px;color:#e6dcdc;margin:24px 0 12px}
+.charGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.charPick{border:2px solid transparent;border-radius:18px;overflow:hidden;padding:0;background:#171314;line-height:0}
+.charPick img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.charPick.on{border-color:var(--red);box-shadow:0 0 16px rgba(255,30,45,.6)}
+.uploadBtn{display:inline-flex;align-items:center;gap:8px;border-radius:99px;cursor:pointer}
+.animatedRow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#141011;border:1px solid #2a1d20;border-radius:18px;padding:16px;color:#fff;margin-top:16px}
+.animatedRow span:first-child{flex:1}
+.animatedRow b{display:block;font-size:16px;margin-bottom:3px}
+.animatedRow small{color:#d8caca;font-size:13px}
+.checkBox{flex:0 0 auto;width:46px;height:46px;border-radius:12px;background:#241a1c;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#fff}
+.checkBox.on{background:var(--red);box-shadow:0 0 18px rgba(255,30,45,.55)}
+.bannerGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bannerPick{border:2px solid #2a2224;border-radius:16px;height:64px;padding:0;overflow:hidden;background:#171314}
+.bannerPick.img img{width:100%;height:100%;object-fit:cover;display:block}
+.bannerPick.on{border-color:#fff;box-shadow:0 0 0 2px var(--red)}
+.frameRow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.frameRow::-webkit-scrollbar{display:none}
+.framePick{background:none;border:0;color:#e6dcdc;display:flex;flex-direction:column;align-items:center;gap:7px;flex:0 0 auto;padding:4px}
+.framePick img{width:64px;height:64px;border-radius:50%;object-fit:cover}
+.framePick small{font-size:12px;white-space:nowrap}
+.framePick.on small{color:var(--red2);font-weight:800}
+.goldLabel{color:#facc15}
+.colorRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.colorPick{width:52px;height:52px;border-radius:50%;border:2px solid #2a2224;color:#141011;font-weight:900;font-size:16px}
+.colorPick.on{border-color:#fff;box-shadow:0 0 0 2px #fff}
+.frame-none{border:2px solid #3a0a0e}
+.frame-neon{border:3px solid var(--red)!important;box-shadow:0 0 18px rgba(255,30,45,.8)}
+.frame-ouro{border:3px solid #facc15!important;box-shadow:0 0 18px rgba(250,204,21,.75)}
+.frame-roxo{border:3px solid #a855f7!important;box-shadow:0 0 18px rgba(168,85,247,.8)}
+.frame-fogo{border:3px solid #f97316!important;box-shadow:0 0 20px rgba(249,115,22,.9),0 0 34px rgba(255,30,45,.55)}
+.frame-arcoiris{border:3px solid transparent!important;background:linear-gradient(#000,#000) padding-box,conic-gradient(#ff1e2d,#f59e0b,#facc15,#10b981,#2563eb,#a855f7,#ff1e2d) border-box;box-shadow:0 0 18px rgba(168,85,247,.65)}
+@keyframes auraPulse{0%,100%{box-shadow:0 0 10px rgba(255,30,45,.55)}50%{box-shadow:0 0 30px rgba(255,30,45,.95),0 0 52px rgba(255,30,45,.45)}}
+.auraPulse{animation:auraPulse 1.8s ease-in-out infinite}
+/* Selo 'Powered by Netlify': injetado pela borda no plano Free; desligar é
+   configuração da conta (Project configuration > General > Powered by
+   Netlify badge) e no Free de time novo exige upgrade — ver README. */
+@media(max-width:560px){
+ .workCoverBig{width:104px;flex-basis:104px}
+ .workHeroBody{padding:16px;gap:13px}
+ .charGrid{gap:8px}
+ .settingsCard{padding:17px}
+}

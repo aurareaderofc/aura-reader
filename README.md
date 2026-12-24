@@ -126,3 +126,17 @@ o header `x-cron-secret` igual à variável `RANKING_CRON_SECRET`.
 > Atualização visual: rode o `schema.sql` de novo no SQL Editor do Supabase
 > (ele só adiciona as colunas `display_name` e `banner_url` em `profiles`,
 > sem apagar nada) para nome de exibição e banner do perfil salvirem no banco.
+
+## Selo "Powered by Netlify"
+O selo no canto inferior é injetado pelo Netlify em projeto público no plano
+Free (não está no código). Para desligar: Netlify → projeto →
+**Project configuration → General → Powered by Netlify badge** → desligar →
+salvar. Atenção: em time Free criado a partir de 30/10/2026 o Netlify trava
+essa opção e exige upgrade para o plano Personal ou Pro para desligar.
+Enquanto isso, cada visitante pode tocar no selo e escolher "Hide this
+badge" (some só naquele navegador).
+
+> Atualização leitor/capítulos/personalização: rode o `schema.sql` de novo
+> no SQL Editor do Supabase (só adiciona `phone`, `frame`, `name_color` e
+> `avatar_animated` em `profiles`, sem apagar nada). Sem rodar, a
+> personalização salva no aparelho e o app não quebra.

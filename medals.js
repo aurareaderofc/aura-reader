@@ -17,3 +17,34 @@ export const MEDALS = CHARACTERS.flatMap((c, ci) => NAMES.map((name, mi) => {
 }))
 export const METRIC_LABEL = { pages: 'páginas únicas', chapters: 'capítulos concluídos (5+ páginas)', streak: 'dias seguidos lendo' }
 
+
+// Capas reais das obras (via proxy do app) — arte das medalhas e foto de
+// personagem do perfil. Nada de placeholder de iniciais.
+export const WORK_COVERS = {
+  "Demon Slayer": "/.netlify/functions/mangadex-proxy?cover=789642f8-ca89-4e4e-8f7b-eee4d17ea08b/60530e72-f76f-45d5-b6f9-f95e05058fc3.png.512.jpg",
+  "Blue Lock": "/.netlify/functions/mangadex-proxy?cover=4141c5dc-c525-4df5-afd7-cc7d192a832f/617e530b-aed4-4825-a05a-75c656429d1f.jpg.512.jpg",
+  "One Piece": "/.netlify/functions/mangadex-proxy?cover=a1c7c817-4e59-43b7-9365-09675a149a6f/5d86f87d-c96b-492b-a184-1aa775b3a1a3.jpg.512.jpg",
+  "Naruto": "/.netlify/functions/mangadex-proxy?cover=6b1eb93e-473a-4ab3-9922-1a66d2a29a4a/bb223226-a5ca-457b-8a10-ad3ecaea66be.jpg.512.jpg",
+  "Dragon Ball": "/.netlify/functions/mangadex-proxy?cover=40bc649f-7b49-4645-859e-6cd94136e722/b048eb82-670b-4b41-9fc1-38bf7dd52159.jpg.512.jpg",
+  "Solo Leveling": "/.netlify/functions/mangadex-proxy?cover=32d76d19-8a05-4db0-9fc2-e0b0648fe9d0/e90bdc47-c8b9-4df7-b2c0-17641b645ee1.jpg.512.jpg",
+  "Black Clover": "/.netlify/functions/mangadex-proxy?cover=e7eabe96-aa17-476f-b431-2497d5e9d060/18e47f0f-ccdb-4b1a-87fc-c78722dbb8b8.jpg.512.jpg",
+  "Jujutsu Kaisen": "/.netlify/functions/mangadex-proxy?cover=c52b2ce3-7f95-469c-96b0-479524fb7a1a/6d9134b2-21ea-4d02-ac2b-7c0d1c6a2aaa.jpg.512.jpg",
+  "Bleach": "/.netlify/functions/mangadex-proxy?cover=239d6260-d71f-43b0-afff-074e3619e3de/032cc781-43eb-4281-956c-7cf991dd0a6a.jpg.512.jpg",
+  "Attack on Titan": "/.netlify/functions/mangadex-proxy?cover=304ceac3-8cdb-4fe7-acf7-2b6ff7a60613/29f82b1d-b37f-455a-b630-e42bccb1422a.jpg.512.jpg",
+  "Fullmetal Alchemist": "/.netlify/functions/mangadex-proxy?cover=dd8a907a-3850-4f95-ba03-ba201-a8399e3/a9cd0207-1b86-4738-a2b5-3575c32d5315.jpg.512.jpg",
+  "My Hero Academia": "/.netlify/functions/mangadex-proxy?cover=1a051bb3-094e-4494-aa2e-fdac29b9ab5b/a9d17668-36d4-414b-b146-e15dd8cdafb9.jpg.512.jpg",
+  "Chainsaw Man": "/.netlify/functions/mangadex-proxy?cover=a77742b1-befd-49a4-bff5-1ad4e6b0ef7b/6e518bd1-5f60-446b-8832-bfe6bf74834b.jpg.512.jpg",
+  "Death Note": "/.netlify/functions/mangadex-proxy?cover=75ee72ab-c6bf-4b87-badd-de839156934c/d6555598-8202-477d-acde-303202cb3475.jpg.512.jpg",
+  "Hunter x Hunter": "/.netlify/functions/mangadex-proxy?cover=db692d58-4b13-4174-ae8c-30c515c0689c/1d8757ea-411c-4045-96fc-79002c61af55.jpg.512.jpg",
+  "Fairy Tail": "/.netlify/functions/mangadex-proxy?cover=227e3f72-863f-46f9-bafe-c43104ca29ee/3e02208c-b5cb-494b-9c79-0a9cdb75eadd.jpg.512.jpg",
+  "One Punch Man": "/.netlify/functions/mangadex-proxy?cover=d8a959f7-648e-4c8d-8f23-f1f3f8e129f3/27b3803c-8e9b-4094-bb09-597906541a15.jpg.512.jpg",
+  "Yu Yu Hakusho": "/.netlify/functions/mangadex-proxy?cover=44a5cbe1-0204-4cc7-a1ff-0fda2ac004b6/6cad3617-7ced-453c-9801-48a743a08d6c.jpg.512.jpg",
+  "Re:Zero": "/.netlify/functions/mangadex-proxy?cover=5ef4e73e-6fbc-456b-b7e1-4642256f666d/cd16e931-ef17-4202-a8ad-461b052a1dc1.jpg.512.jpg",
+  "Dandadan": "/.netlify/functions/mangadex-proxy?cover=68112dc1-2b80-4f20-beb8-2f2a8716a430/b19f6cfd-cf51-49db-bc9f-e13ee272f458.jpg.512.jpg",
+  "Spy x Family": "/.netlify/functions/mangadex-proxy?cover=6b958848-c885-4735-9201-12ee77abcb3c/165260a4-6d0e-4164-966a-b7412a5b8a15.jpg.512.jpg",
+  "Frieren": "/.netlify/functions/mangadex-proxy?cover=b0b721ff-c388-4486-aa0f-c2b0bb321512/b9a049b0-186b-4714-a83e-bb965458914a.jpg.512.jpg"
+}
+export const characterArt = (character, seed = 0) => ({
+  src: WORK_COVERS[character.work] || '/logo.webp',
+  pos: `${(seed * 37) % 100}% ${(seed * 23) % 60}%`
+})

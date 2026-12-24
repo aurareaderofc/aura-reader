@@ -3,13 +3,34 @@
 // cacheia a resposta e devolve JSON/imagem para o app.
 // Uso: /.netlify/functions/mangadex-proxy?path=/manga?...  (JSON)
 //      /.netlify/functions/mangadex-proxy?cover=<mangaId>/<arquivo>.256.jpg
+//      /.netlify/functions/mangadex-proxy?img=<url da página at-home>  (página do leitor)
 const UA = 'AuraReader/1.0 (app de leitura; contato aurareaderofc@gmail.com)'
 const ALLOWED = [/^\/manga(\/[^/]+)?(\/feed)?$/, /^\/manga\/tag$/, /^\/at-home\/server\/[^/]+$/, /^\/chapter$/]
 
 export default async (req) => {
   const url = new URL(req.url)
   const cover = url.searchParams.get('cover')
+  const img = url.searchParams.get('img')
   try {
+    if (img) {
+      // Páginas do leitor: o navegador não busca direto no host at-home
+      // (*.mangadex.network bloqueia/expira); o proxy busca com UA próprio.
+      let u
+      try { u = new URL(img) } catch { return new Response('bad img', { status: 400 }) }
+      const hostOk = u.hostname === 'uploads.mangadex.org' || u.hostname.endsWith('.mangadex.network')
+      if (u.protocol !== 'https:' || !hostOk || !/^\/(data|data-saver|covers)\//.test(u.pathname)) {
+        return new Response('img não permitida', { status: 400 })
+      }
+      const r = await fetch(u.toString(), { headers: { 'User-Agent': UA, 'Accept': 'image/avif,image/webp,image/*,*/*' } })
+      if (!r.ok) return new Response('página indisponível', { status: r.status })
+      return new Response(r.body, {
+        headers: {
+          'Content-Type': r.headers.get('content-type') || 'image/jpeg',
+          'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+          'Access-Control-Allow-Origin': '*'
+        }
+      })
+    }
     if (cover) {
       if (!/^[a-f0-9-]{36}\/[\w.-]+$/.test(cover)) return new Response('bad cover', { status: 400 })
       const r = await fetch(`https://uploads.mangadex.org/covers/${cover}`, { headers: { 'User-Agent': UA } })
@@ -31,7 +52,7 @@ export default async (req) => {
       status: r.status,
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': r.ok ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800' : 'no-store'
+        'Cache-Control': (!r.ok || pathname.startsWith('/at-home/')) ? 'no-store' : 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800'
       }
     })
   } catch (e) {

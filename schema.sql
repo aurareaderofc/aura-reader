@@ -14,6 +14,10 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists display_name text;
 alter table public.profiles add column if not exists banner_url text;
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists frame text default 'none';
+alter table public.profiles add column if not exists name_color text;
+alter table public.profiles add column if not exists avatar_animated boolean default false;
 
 create table if not exists public.favorites (
   id uuid primary key default gen_random_uuid(), user_id uuid references public.profiles(id) on delete cascade,
