@@ -16,6 +16,38 @@ let heroIdx = 0, homeData = null, searchState = { q: '', type: 'all', genre: 'al
 const isVip = () => profile?.vip_until && new Date(profile.vip_until) > new Date()
 const isAdmin = () => !!profile?.is_admin
 const SUPPORT_EMAIL = 'aurareaderofc@gmail.com'
+const VAPID_PUBLIC_KEY = 'BKOdhdn144OTy_1V94i8rqHydLUicRiYxCFmX9Xf32epCRCtBVI_yQx4WYno6OZh9ljytfSRXLUBauJNCqG5Q-w'
+async function registerPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !user) return false
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) {
+      if (Notification.permission !== 'granted') return false
+      const key = Uint8Array.from(atob(VAPID_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    }
+    const j = sub.toJSON()
+    await supabase.from('push_subscriptions').upsert({ user_id: user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth })
+    return true
+  } catch { return false }
+}
+window.enablePush = async () => {
+  if (!('Notification' in window)) { toast('Teu navegador não suporta notificação. Instala o app na tela inicial.'); return }
+  const perm = await Notification.requestPermission()
+  if (perm !== 'granted') { toast('Permissão negada. Libera nas configurações do navegador.'); return }
+  const ok = await registerPush()
+  toast(ok ? 'Notificações no celular ativadas!' : 'Não ativou. Instala o app na tela inicial e tenta de novo.', ok)
+  if (ok) sendPushToMe('Aura Reader', 'Notificação ativada! Capítulo novo e avisos chegam aqui. 🔥')
+  render()
+}
+async function sendPushToMe(title, body, url = '/') {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ title, body, url }) })
+  } catch {}
+}
 const SUPPORT_WHATS = '(21) 99925-6736'
 const SUPPORT_WHATS_LINK = 'https://wa.me/5521999256736?text=' + encodeURIComponent('Oi! Preciso de ajuda no Aura Reader.')
 const supportCards = () => `<div class="supportGrid">
@@ -1511,7 +1543,8 @@ async function vNotifications() {
     ${row('ranking', 'Ranking e medalhas', 'Virada do mês, prêmio VIP e medalha nova')}
     ${row('newchapters', 'Capítulo novo de favorito', 'Avisa quando sair capítulo novo de obra favoritada')}
     ${row('news', 'Novidades do Aura Reader', 'Avisos do app')}
-    <button class="btn ghost" style="margin-top:14px" onclick="checkNewChapters(true)">Verificar capítulos novos agora</button>
+    <button class="btn" style="margin-top:14px" onclick="enablePush()">${icon('bell', 16)} ${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'Notificação no celular: ativada ✓' : 'Ativar notificação no celular'}</button>
+    <button class="btn ghost" style="margin-top:10px" onclick="checkNewChapters(true)">Verificar capítulos novos agora</button>
   </section>
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('mail', 20)}</span> Avisos</h2>
     ${items.length ? items.map(n => `<div class="notifItem"><span class="notifDot ${n.read_at ? 'read' : ''}"></span>
@@ -2425,6 +2458,7 @@ window.checkNewChapters = async (manual = false) => {
           title: 'Capítulo novo!', body: `${title}${num ? ' — capítulo ' + num : ''} acabou de sair. Bora ler!` })
       } catch {}
       toast(`Capítulo novo de ${title}${num ? ' · cap. ' + num : ''}!`, true)
+      sendPushToMe('Capítulo novo!', `${title}${num ? ' — capítulo ' + num : ''} acabou de sair. Bora ler!`)
     }
   }
   localStorage.setItem('aura-fav-seen-' + user.id, JSON.stringify(seen))
@@ -2519,7 +2553,7 @@ async function boot() {
   if (!supabase) { render(); return }
   const { data } = await supabase.auth.getSession()
   user = data.session?.user || null
-  if (user) { await loadProfile(); checkNewChapters().catch(() => {}) }
+  if (user) { await loadProfile(); registerPush(); checkNewChapters().catch(() => {}) }
   supabase.auth.onAuthStateChange(async (_e, session) => { user = session?.user || null; if (user) await loadProfile(); render() })
   render()
 }

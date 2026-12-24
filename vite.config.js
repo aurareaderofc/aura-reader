@@ -6,7 +6,10 @@ import { defineConfig } from 'vite'
 // se estivessem na pasta public.
 const rootAssets = {
   'logo.webp': 'image/webp',
-  'manifest.webmanifest': 'application/manifest+json'
+  'manifest.webmanifest': 'application/manifest+json',
+  'sw.js': 'text/javascript',
+  'icon-notif.png': 'image/png',
+  'icon-512.png': 'image/png'
 }
 
 export default defineConfig({
