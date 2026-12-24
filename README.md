@@ -197,3 +197,14 @@ redirect em `netlify.toml` manda `/api/*` para `/.netlify/functions/*`.
 6. Ranking mensal: Pages não tem cron. Manter o agendado do Netlify ou
    disparar dia 1 via cron externo: `POST /api/ranking-prize` com header
    `x-cron-secret`. Idempotente, rodar nos dois não premia duas vezes.
+
+## Leva 2026-12-24 — ao vivo, desafio, offline, spoiler, ranking de grupo
+- **Ler junto ao vivo**: no grupo, "Ler junto ao vivo" abre sala (tabela `live_sessions`); quem guia sincroniza capítulo/página via broadcast + presença (contagem na sala), membros entram em "Lendo ao vivo agora". Dueto continua igual.
+- **Desafio semanal**: meta rotativa (capítulos/páginas/mangás validados desde segunda), card no Início e em Medalhas, medalha exclusiva de personagem por semana (`weekly_challenge_claims`, resgate único).
+- **Capítulo novo de favorito**: checagem no login (máx. 1x/6h) e botão manual em Notificações; compara `latestUploadedChapter`, grava aviso e toast. Primeira checagem só marca a base.
+- **Offline VIP**: botão Offline no leitor baixa as páginas pra IndexedDB (só neste aparelho, sem exportar arquivo); Biblioteca lista, lê e apaga downloads. Free vê o convite VIP.
+- **Spoiler**: checkbox em comentários e chat do grupo (`is_spoiler`), texto borrado até tocar; começar com "spoiler" também marca.
+- **Ranking por grupo**: RPC `group_ranking` (mangás completos + capítulos validados no mês, só membros) na tela do grupo.
+- **Limite de comunidades**: free cria até 3 e entra em até 3 no total; VIP/admin ilimitado — cliente + triggers `trg_group_create_limit` (groups) e `trg_group_limit` (group_members).
+- **Aura Guard**: ativo em comentários, chat do grupo, nome/obra do grupo e título da sala ao vivo (cliente) + triggers no banco em `comments`/`group_messages`, com silêncio por reincidência.
+- Rodar o `schema.sql` novo no Supabase pra ativar salas, resgate, spoiler e ranking de grupo.

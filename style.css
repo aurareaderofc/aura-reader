@@ -547,3 +547,20 @@ label{font-size:13.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
 .profileUserSub{color:#b9a9a9;margin:0 0 4px;font-weight:700}
 .agePanel{border:1px solid rgba(255,30,45,.45)}
 .charGrid img,.medalArt img,.profileAvatar,.topAvatar img{object-position:top center}
+
+/* Desafio semanal, spoiler, ao vivo no grupo */
+.weeklyCard{display:flex;gap:16px;align-items:center;margin:18px 0;background:linear-gradient(150deg,#1d0a0e,#0b0607);border:1px solid rgba(255,30,45,.45)}
+.weeklyArt{width:96px;height:96px;flex:0 0 auto;object-fit:cover;object-position:top center;border-radius:20px;border:2px solid rgba(255,209,102,.6);box-shadow:0 0 22px rgba(255,209,102,.25)}
+.weeklyKicker{margin:0;color:#ffd166;font-weight:900;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:6px}
+.spoilerToggle{display:flex;align-items:center;gap:9px;margin:12px 0;color:#cfc4c4;font-weight:700;font-size:14px;cursor:pointer}
+.spoilerToggle input{width:19px;height:19px;accent-color:var(--red,#ff1e2d)}
+.spoilerBox{display:block;width:100%;text-align:left;background:#160a0c;border:1px dashed rgba(255,209,102,.55);border-radius:16px;padding:13px 15px;margin-top:10px;cursor:pointer;color:#fff}
+.spoilerBox .spoilerTag{display:inline-flex;align-items:center;gap:7px;color:#ffd166;font-weight:900;font-size:13px}
+.spoilerBox p{filter:blur(7px);user-select:none;margin:9px 0 2px;line-height:1.55;transition:filter .25s}
+.spoilerBox.revealed{cursor:default}
+.spoilerBox.revealed p{filter:none;user-select:text}
+.spoilerBox.revealed .spoilerTag{opacity:.55}
+.liveCard{border-color:rgba(255,30,45,.6)!important;box-shadow:0 0 20px rgba(255,30,45,.18)}
+@media(max-width:430px){.weeklyArt{width:76px;height:76px}}
+
+.liveCard .personName{min-width:0}.liveCard .uName{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

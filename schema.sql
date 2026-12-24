@@ -649,3 +649,89 @@ grant select, insert, update, delete on public.groups, public.group_members,
   public.group_messages, public.message_reports, public.moderation_infractions
   to authenticated;
 grant select on public.groups, public.group_members, public.group_messages to anon;
+
+-- ===== Leva 2026-12-24: ao vivo no grupo, desafio semanal, spoiler,
+-- ranking por grupo, limite free 3 criadas + 3 no total =====
+alter table public.comments add column if not exists is_spoiler boolean default false;
+alter table public.group_messages add column if not exists is_spoiler boolean default false;
+
+create table if not exists public.live_sessions (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.groups(id) on delete cascade,
+  host_id uuid not null references public.profiles(id) on delete cascade,
+  manga_id text not null, manga_title text default '',
+  chapter_index int default 0, page int default 1,
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create table if not exists public.weekly_challenge_claims (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  week_key text not null, medal_name text not null,
+  character text default '', work text default '',
+  goal int default 0, progress int default 0,
+  claimed_at timestamptz default now(),
+  unique(user_id, week_key)
+);
+alter table public.live_sessions enable row level security;
+alter table public.weekly_challenge_claims enable row level security;
+
+drop policy if exists "live sessions member read" on public.live_sessions;
+create policy "live sessions member read" on public.live_sessions for select using (
+  exists (select 1 from public.group_members gm
+    where gm.group_id = live_sessions.group_id and gm.user_id = auth.uid()));
+drop policy if exists "live sessions host write" on public.live_sessions;
+create policy "live sessions host write" on public.live_sessions for all using (
+  host_id = auth.uid()) with check (
+  host_id = auth.uid() and exists (select 1 from public.group_members gm
+    where gm.group_id = live_sessions.group_id and gm.user_id = auth.uid()));
+drop policy if exists "weekly claims own" on public.weekly_challenge_claims;
+create policy "weekly claims own" on public.weekly_challenge_claims for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "weekly claims public read" on public.weekly_challenge_claims;
+create policy "weekly claims public read" on public.weekly_challenge_claims
+  for select using (true);
+
+-- Ranking por grupo: mangás completos + capítulos validados no mês,
+-- só membros do grupo.
+create or replace function public.group_ranking(p_group_id uuid)
+returns table (user_id uuid, username text, avatar_url text,
+               mangas_completed bigint, chapters_completed bigint)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.username, p.avatar_url,
+    (select count(*) from public.manga_completions mc
+      where mc.user_id = p.id and mc.completed_at >= date_trunc('month', now())),
+    (select count(*) from public.chapter_reads cr
+      where cr.user_id = p.id and cr.completed_at >= date_trunc('month', now()))
+  from public.group_members gm join public.profiles p on p.id = gm.user_id
+  where gm.group_id = p_group_id
+  order by 4 desc, 5 desc, p.username asc limit 30
+$$;
+
+-- Limite free reforçado: cria até 3 comunidades E entra em até 3 no
+-- total (criadas contam nas duas). VIP/admin ilimitado.
+create or replace function public.check_group_create_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare created int; total int; vip boolean;
+begin
+  select (vip_until > now() or is_admin) into vip
+    from public.profiles where id = new.owner_id;
+  if coalesce(vip,false) then return new; end if;
+  select count(*) into created from public.groups where owner_id = new.owner_id;
+  if created >= 3 then
+    raise exception 'Plano grátis: você cria até 3 comunidades. VIP é ilimitado.';
+  end if;
+  select count(*) into total from public.group_members where user_id = new.owner_id;
+  if total >= 3 then
+    raise exception 'Plano grátis: até 3 comunidades no total. VIP é ilimitado.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_group_create_limit on public.groups;
+create trigger trg_group_create_limit before insert on public.groups
+  for each row execute function public.check_group_create_limit();
+-- check_group_limit (group_members) já barra entrar além de 3 no total.
+
+grant select, insert, update, delete on public.live_sessions,
+  public.weekly_challenge_claims to authenticated;
+grant all on public.live_sessions, public.weekly_challenge_claims to service_role;
+grant execute on function public.group_ranking(uuid) to authenticated, anon;

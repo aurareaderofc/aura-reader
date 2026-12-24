@@ -356,6 +356,7 @@ const db = {
 
 // ---------- Telas ----------
 const ICONS = {
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   library: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
@@ -589,6 +590,7 @@ async function vHome() {
       <div class="heroDots">${heroes.map((_, i) => `<button class="${i === heroIdx ? 'on' : ''}" onclick="heroIdx=${i};render()" aria-label="Destaque ${i + 1}"></button>`).join('')}</div>
     </div></section>` : ''}
   <div class="typeChips">${chips.map(([label, t]) => `<button class="typeChip" onclick="quickType('${t}')">${icon(t === 'romance' ? 'heart' : 'library', 17)} ${label}</button>`).join('')}</div>
+  ${await weeklyChallengeHtml()}
   ${prog.length ? `<div class="sectionHead"><span class="sectionIcon">${icon('clock', 20)}</span><h2>Continuar lendo</h2><div class="sp"></div><button class="seeAll" onclick="go('library')">Biblioteca</button></div>
   <div class="rail">${prog.slice(0, 8).map(progressCard).join('')}</div>` : ''}
   ${adHtml()}
@@ -690,11 +692,13 @@ window.openManga = async id => {
   <div class="search big"><span class="searchIc">${icon('search', 20)}</span>
     <input placeholder="Buscar capítulo (ex.: 100)" inputmode="numeric" oninput="filterChapters(this.value)"/></div>
   <div id="chapterList">${chs.length ? chapterListHtml() : '<p class="muted">Sem capítulos legíveis na fonte agora.</p>'}</div>
-  <h2>Comentários</h2><div class="panel"><textarea id="comment" placeholder="Comenta aí..."></textarea><br><button class="btn" onclick="sendComment('${id}')">Comentar</button></div>
+  <h2>Comentários</h2><div class="panel"><textarea id="comment" placeholder="Comenta aí... (Aura Guard ativo)"></textarea>
+  <label class="spoilerToggle"><input type="checkbox" id="commentSpoiler"/> <span>Contém spoiler — esconder até a pessoa tocar</span></label><br>
+  <button class="btn" onclick="sendComment('${id}')">Comentar</button></div>
   ${(comments || []).map(c => `<div class="panel groupMsg"><div class="row" style="align-items:center;gap:10px">
     <img class="avatar" style="width:38px;height:38px" src="${esc(avatarSrc(c.profiles))}" alt=""/>
     <b><button class="linkBtn" onclick="openPublicProfile('${c.user_id}')">@${esc(c.profiles?.username || 'leitor')}</button>${badgesHtml(c.profiles || {}, {})}</b></div>
-    <p>${esc(c.body)}</p></div>`).join('')}`)
+    ${spoilerHtml(c.body, c.is_spoiler)}</div>`).join('')}`)
 }
 window.descOpen = false
 Object.defineProperty(window, 'descOpen', { get: () => descOpen, set: v => descOpen = v })
@@ -715,11 +719,17 @@ window.rate = async (id, stars) => {
   if (error) { toast(dbErr(error, 'Não salvou a avaliação agora.')); return }
   toast('Avaliação salva!', true); openManga(id)
 }
+const spoilerHtml = (body, isSpoiler) => isSpoiler
+  ? `<button class="spoilerBox" onclick="this.classList.add('revealed')" aria-label="Revelar spoiler"><span class="spoilerTag">${icon('eye', 15)} Spoiler — toca pra revelar</span><p>${esc(body)}</p></button>`
+  : `<p>${esc(body)}</p>`
 window.sendComment = async id => {
   const body = $('#comment').value.trim(); if (!body) return
   if (!await guardCheck(body, 'comentário')) return
   if (!profileRowOk) await ensureProfileRow()
-  const { error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body })
+  const is_spoiler = !!$('#commentSpoiler')?.checked || /^\s*spoiler\b/i.test(body)
+  let { error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body, is_spoiler })
+  if (error && /is_spoiler|column/i.test(error.message || ''))
+    ({ error } = await supabase.from('comments').insert({ user_id: user.id, manga_id: id, body }))
   if (error) { toast(dbErr(error, 'Não salvou o comentário agora.')); return }
   openManga(id)
 }
@@ -734,10 +744,16 @@ window.inviteDuet = async id => {
   joinDuet(inv.id, 'host', id)
   await auraAlert('Convite enviado!', 'Abre um capítulo: quem aceitar acompanha tua rolagem em tempo real.')
 }
-function joinDuet(inviteId, role, mangaId) {
+function joinDuet(inviteId, role, mangaId, groupId = null) {
   leaveDuet()
-  const channel = supabase.channel('duet-' + inviteId, { config: { broadcast: { self: false } } })
-  duet = { inviteId, role, channel, mangaId }
+  const channel = supabase.channel((groupId ? 'group-live-' : 'duet-') + inviteId, { config: { broadcast: { self: false }, presence: { key: user.id } } })
+  duet = { inviteId, role, channel, mangaId, groupId, participants: 1 }
+  channel.on('presence', { event: 'sync' }, () => {
+    const n = Object.keys(channel.presenceState() || {}).length
+    if (duet) duet.participants = Math.max(1, n)
+    const el = $('#duetStatus')
+    if (el && duet) el.textContent = liveStatusText()
+  })
   channel.on('broadcast', { event: 'pos' }, async ({ payload }) => {
     if (!duet || duet.role !== 'guest') return
     if (payload.mangaId !== currentManga?.id || payload.chapterIndex !== duet.chapterIndex) {
@@ -745,22 +761,70 @@ function joinDuet(inviteId, role, mangaId) {
       duet.chapterIndex = payload.chapterIndex
       await readChapter(payload.chapterIndex, true)
     }
-    const el = document.querySelector(`#reader [data-page="${payload.page}"]`)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (readerState?.mode === 'pages') gotoPage(payload.page, true)
+    else {
+      const el = document.querySelector(`#reader [data-page="${payload.page}"]`)
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
   })
   channel.on('broadcast', { event: 'joined' }, () => {
     const el = $('#duetStatus'); if (el) el.textContent = 'Dueto conectado 🔥'
     if (duet?.role === 'host' && duet.lastPos) broadcastPos(duet.lastPos)
   })
-  channel.subscribe(status => {
-    if (status === 'SUBSCRIBED') channel.send({ type: 'broadcast', event: 'joined', payload: { role } })
+  channel.subscribe(async status => {
+    if (status === 'SUBSCRIBED') {
+      try { await channel.track({ username: profile?.username || 'leitor', role }) } catch {}
+      channel.send({ type: 'broadcast', event: 'joined', payload: { role } })
+    }
   })
 }
+const liveStatusText = () => !duet ? 'Toca na tela pra esconder os controles'
+  : duet.groupId
+    ? (duet.role === 'host' ? `Ao vivo no grupo · você guia · ${duet.participants || 1} na sala` : `Ao vivo no grupo · acompanhando · ${duet.participants || 1} na sala`)
+    : (duet.role === 'host' ? 'Dueto: você guia a rolagem' : 'Dueto: acompanhando')
 function broadcastPos(pos) {
   if (!duet || duet.role !== 'host') return
   duet.lastPos = pos
   duet.channel.send({ type: 'broadcast', event: 'pos', payload: pos })
-  supabase.from('invites').update({ chapter_id: chapters[pos.chapterIndex]?.id || null, chapter_index: pos.chapterIndex }).eq('id', duet.inviteId).then(() => {})
+  if (duet.groupId) {
+    supabase.from('live_sessions').update({
+      manga_id: pos.mangaId, manga_title: currentManga ? titleOf(currentManga) : '',
+      chapter_index: pos.chapterIndex, page: pos.page, updated_at: new Date().toISOString()
+    }).eq('id', duet.inviteId).then(() => {})
+  } else {
+    supabase.from('invites').update({ chapter_id: chapters[pos.chapterIndex]?.id || null, chapter_index: pos.chapterIndex }).eq('id', duet.inviteId).then(() => {})
+  }
+}
+window.startGroupLive = async groupId => {
+  const title = await auraModal({ title: 'Ler junto ao vivo', body: 'Qual obra o grupo vai ler agora? Você guia a rolagem e todo mundo acompanha a página em tempo real.', input: { placeholder: 'Ex.: Jujutsu Kaisen' }, okText: 'Buscar', cancelText: 'Cancelar' })
+  if (!title?.trim()) return
+  if (!await guardCheck(title, 'grupo')) return
+  let list = []
+  try { list = await searchManga(title.trim()) } catch {}
+  if (!list.length) { toast('Não achei essa obra no catálogo.'); return }
+  const m = list[0]
+  const { data: sess, error } = await supabase.from('live_sessions')
+    .insert({ group_id: groupId, host_id: user.id, manga_id: m.id, manga_title: titleOf(m), chapter_index: 0, page: 1 })
+    .select().single()
+  if (error) { toast(dbErr(error, 'Não abriu a sala ao vivo agora. O dono precisa rodar a atualização do banco.')); return }
+  joinDuet(sess.id, 'host', m.id, groupId)
+  await openManga(m.id)
+  toast('Sala ao vivo aberta! Abre um capítulo: o grupo acompanha tua página.', true)
+  if (chapters.length) readChapter(0, true)
+}
+window.joinGroupLive = async sessionId => {
+  const { data: sess } = await supabase.from('live_sessions').select('*').eq('id', sessionId).maybeSingle()
+  if (!sess) { toast('Essa sala já fechou.'); return }
+  joinDuet(sess.id, 'guest', sess.manga_id, sess.group_id)
+  await openManga(sess.manga_id)
+  const idx = sess.chapter_index || 0
+  if (chapters[idx]) { duet.chapterIndex = idx; readChapter(idx, true); setTimeout(() => gotoPage(sess.page || 1, false), 600) }
+  toast('Você entrou na leitura ao vivo do grupo!', true)
+}
+window.endGroupLive = async () => {
+  if (duet?.groupId && duet.role === 'host')
+    await supabase.from('live_sessions').delete().eq('id', duet.inviteId)
+  leaveDuet(); toast('Leitura ao vivo encerrada.', true); render()
 }
 function leaveDuet() { if (duet?.channel) supabase.removeChannel(duet.channel); duet = null }
 window.acceptDuet = async inviteId => {
@@ -844,9 +908,10 @@ function readerToolsHtml() {
       <button class="toolBtn" onclick="readerFav()">${icon('heart', 21)}Favoritar</button>
       <button class="toolBtn" onclick="readerComment()">${icon('message', 21)}Comentar</button>
       <button class="toolBtn" onclick="readerFullscreen()">${icon('maximize', 21)}Tela cheia</button>
+      <button class="toolBtn" onclick="downloadChapter(${i})">${icon('download', 21)}Offline${isVip() ? '' : ' VIP'}</button>
       <button class="toolBtn" onclick="readChapter(${i + 1})" ${i >= chapters.length - 1 ? 'disabled style="opacity:.35"' : ''}><span style="transform:scaleX(-1);display:flex">${icon('chevL', 21)}</span>Próximo</button>
     </div>
-    <p class="muted" id="duetStatus" style="text-align:center;margin:8px 0 0;font-size:12.5px">${duet ? (duet.role === 'host' ? 'Dueto: você guia a rolagem' : 'Dueto: acompanhando') : 'Toca na tela pra esconder os controles'}</p>
+    <p class="muted" id="duetStatus" style="text-align:center;margin:8px 0 0;font-size:12.5px">${liveStatusText()}</p>
   </div>`
 }
 function renderReader() {
@@ -905,6 +970,8 @@ function gotoPage(page, animate = true) {
   }
   updateReaderInfo()
   pokeReaderUi()
+  if (duet?.role === 'host' && currentManga)
+    broadcastPos({ mangaId: currentManga.id, chapterIndex: st.index, page: st.page })
 }
 function updateReaderInfo() {
   const st = readerState; if (!st) return
@@ -1026,14 +1093,21 @@ window.retryPage = btn => {
 }
 
 async function vLibrary() {
-  const [favs, prog] = await Promise.all([db.favs(), db.progress()])
+  const [favs, prog, downloads] = await Promise.all([db.favs(), db.progress(), offlineList().catch(() => [])])
   return `<div class="pageHead"><span class="pageIcon">${icon('library', 26)}</span><h1>Biblioteca</h1></div>
   <p class="pageSub">Continue de onde parou, capítulo e página, e suas obras favoritas.</p>
   ${adHtml()}
   <div class="sectionHead"><span class="sectionIcon plain">${icon('clock', 20)}</span><h2>Continuar lendo</h2><span class="muted sectionNote">· seu histórico de leitura</span></div>
   ${prog.length ? `<div class="grid">${prog.map(progressCard).join('')}</div>` : '<p class="muted">Nada por aqui ainda. Bora ler?</p>'}
   <div class="sectionHead"><span class="sectionIcon plain">${icon('heart', 20)}</span><h2>Favoritos</h2></div>
-  ${favs.length ? `<div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')}</div>` : '<p class="muted">Sem favoritos ainda.</p>'}`
+  ${favs.length ? `<div class="grid">${favs.map(f => `<button class="card" onclick="openManga('${f.manga_id}')"><span class="coverWrap"><img loading="lazy" src="${esc(f.cover_url || '/logo.webp')}" alt=""/><span class="lerBadge">${icon('play', 11)} LER</span></span><span class="cardBody"><b>${esc(f.manga_title)}</b></span></button>`).join('')}</div>` : '<p class="muted">Sem favoritos ainda.</p>'}
+  <div class="sectionHead"><span class="sectionIcon plain">${icon('download', 20)}</span><h2>Baixados pra ler offline</h2><span class="muted sectionNote">· VIP, fica só neste aparelho</span></div>
+  ${downloads.length ? downloads.map(d => `<div class="panel row person">
+    <img class="avatar" style="width:52px;height:52px;border-radius:16px" src="${esc(d.cover_url || '/logo.webp')}" alt=""/>
+    <b class="personName"><span class="uName">${esc(d.manga_title)}</span><small class="muted" style="display:block">Capítulo ${esc(d.chapter_number)} · ${d.pages} páginas · ${(d.bytes / 1048576).toFixed(1)} MB</small></b>
+    <button class="btn small" onclick="openOffline('${esc(d.key)}')">Ler offline</button>
+    <button class="btn small ghost" onclick="deleteOffline('${esc(d.key)}')">Apagar</button></div>`).join('')
+    : `<p class="muted">${isVip() ? 'Nenhum capítulo baixado ainda. Abre um capítulo e toca em Offline no leitor.' : 'Baixar capítulo pra ler sem internet é do VIP.'}</p>${isVip() ? '' : '<button class="btn" onclick="go(\'vip\')">Assinar VIP</button>'}`}`
 }
 async function vCommunity() {
   const tabs = [['groups','users','Grupos'],['readers','search','Leitores'],['chat','message','Chat VIP'],['board','heart','Quadro privado'],['ranking','trophy','Ranking']]
@@ -1336,7 +1410,9 @@ async function vNotifications() {
     ${row('invites', 'Convites de dueto', 'Quando alguém te chamar pra ler junto')}
     ${row('comments', 'Comentários', 'Respostas e comentários nas obras que você segue')}
     ${row('ranking', 'Ranking e medalhas', 'Virada do mês, prêmio VIP e medalha nova')}
-    ${row('news', 'Novidades do Aura Reader', 'Capítulos novos e avisos do app')}
+    ${row('newchapters', 'Capítulo novo de favorito', 'Avisa quando sair capítulo novo de obra favoritada')}
+    ${row('news', 'Novidades do Aura Reader', 'Avisos do app')}
+    <button class="btn ghost" style="margin-top:14px" onclick="checkNewChapters(true)">Verificar capítulos novos agora</button>
   </section>
   <section class="settingsCard"><h2 class="settingsTitle"><span class="settingsTitleIcon">${icon('mail', 20)}</span> Avisos</h2>
     ${items.length ? items.map(n => `<div class="notifItem"><span class="notifDot ${n.read_at ? 'read' : ''}"></span>
@@ -1524,7 +1600,7 @@ async function vMedals() {
     (medalFilter === 'all' || (medalFilter === 'free' && !m.vip) || (medalFilter === 'vip' && m.vip) || (medalFilter === 'unlocked' && unlocked(m))) &&
     (!medalQuery || (m.name + m.character + m.work).toLowerCase().includes(medalQuery)))
   const shown = list.slice(0, medalShown)
-  return `${menuHead('Medalhas')}<p class="muted">1.000 medalhas de personagem: 300 no gratuito, 700 no VIP, cada uma com a foto do personagem certo. Você desbloqueou <b>${totalUnlocked}</b>. Só conta página vista de verdade: sem pular, sem releitura, capítulo completo com 90% das páginas.</p>
+  return `${menuHead('Medalhas')}${await weeklyChallengeHtml()}<p class="muted">1.000 medalhas de personagem: 300 no gratuito, 700 no VIP, cada uma com a foto do personagem certo. Você desbloqueou <b>${totalUnlocked}</b>. Só conta página vista de verdade: sem pular, sem releitura, capítulo completo com 90% das páginas.</p>
   <p class="muted">Teu progresso: <b style="color:#fff">${stats.mangas} mangás completos</b> • ${stats.chapters} capítulos • ${stats.pages} páginas validadas • ${stats.streak} dias seguidos</p>
   <div class="search"><input id="mq" placeholder="Pesquisar medalha, personagem ou obra..." value="${esc(medalQuery)}" oninput="medalQuery=this.value.toLowerCase();medalShown=60;render()"/></div>
   <div class="chips">${[['all','Todas'],['free','Grátis (300)'],['vip','VIP (700)'],['unlocked','Desbloqueadas']].map(([f,l]) => `<button class="chip ${medalFilter===f?'on':''}" onclick="medalFilter='${f}';medalShown=60;render()">${l}</button>`).join('')}</div>
@@ -1972,7 +2048,7 @@ async function vGroups() {
   for (const c of counts || []) countMap[c.group_id] = (countMap[c.group_id] || 0) + 1
   const query = groupQuery.toLowerCase()
   const list = (groups || []).filter(g => !query || (g.name + ' ' + (g.work || '')).toLowerCase().includes(query))
-  return `<p class="muted">Grupos por obra pra conversar com quem lê o mesmo que você. Grátis: até <b>3 grupos</b>. VIP: ilimitado. Você está em <b>${mine.length}</b>.</p>
+  return `<p class="muted">Comunidades por obra pra conversar e ler junto ao vivo. Grátis: cria até <b>3</b> e entra em até <b>3 no total</b>. VIP: ilimitado. Você criou <b>${mine.filter(g => g.role === 'owner').length}</b> e está em <b>${mine.length}</b>.</p>
   <div class="search big"><span class="searchIc">${icon('search', 20)}</span><input placeholder="Buscar grupo ou obra (ex.: Jujutsu Kaisen)" value="${esc(groupQuery)}" oninput="groupQuery=this.value;clearTimeout(window._gqT);window._gqT=setTimeout(render,450)"/></div>
   <button class="btn" style="width:100%;margin:12px 0" onclick="createGroup()">${icon('users', 17)} Criar grupo</button>
   ${list.map(g => `<div class="panel row person">
@@ -1988,12 +2064,15 @@ Object.defineProperty(window, 'groupQuery', { get: () => groupQuery, set: v => g
 window.createGroup = async () => {
   if (!profile?.birth_date) { await auraAlert('Confirma tua idade', 'Pra criar grupo, confirma tua data de nascimento no perfil (idade mínima: 15 anos).'); go('settings'); return }
   const mine = await myGroups()
-  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você participa de até 3 grupos. VIP é ilimitado e ativa na hora pelo Pix.'); go('vip'); return }
+  const created = mine.filter(g => g.role === 'owner').length
+  if (!isVip() && created >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você cria até 3 comunidades. VIP cria ilimitado e ativa na hora pelo Pix.'); go('vip'); return }
+  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você entra em até 3 comunidades no total (criadas + participando). Sai de uma ou vira VIP ilimitado.'); go('vip'); return }
   const name = await auraModal({ title: 'Criar grupo', body: 'Nome do grupo (ex.: Fãs de Jujutsu Kaisen):', input: { placeholder: 'Nome do grupo' }, okText: 'Continuar', cancelText: 'Cancelar' })
   if (!name?.trim()) return
   if (!await guardCheck(name, 'grupo')) return
   const work = await auraModal({ title: 'Qual obra?', body: 'Obra do grupo (ex.: ' + GROUP_WORKS.slice(0, 4).join(', ') + '):', input: { placeholder: 'Jujutsu Kaisen' }, okText: 'Criar', cancelText: 'Cancelar' })
   if (work === null) return
+  if (work?.trim() && !await guardCheck(work, 'grupo')) return
   const cover = WORK_COVERS[work?.trim()] || ''
   const { data: g, error } = await supabase.from('groups')
     .insert({ name: name.trim(), work: (work || '').trim(), cover_url: cover, owner_id: user.id }).select().single()
@@ -2004,7 +2083,8 @@ window.createGroup = async () => {
 }
 window.joinGroup = async id => {
   const mine = await myGroups()
-  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você participa de até 3 grupos. VIP é ilimitado.'); go('vip'); return }
+  if (mine.some(g => g.group_id === id)) { openGroup(id); return }
+  if (!isVip() && mine.length >= 3) { await auraAlert('Limite do plano grátis', 'No grátis você entra em até 3 comunidades no total. VIP é ilimitado.'); go('vip'); return }
   const { error } = await supabase.from('group_members').insert({ group_id: id, user_id: user.id, role: 'member' })
   if (error) { toast(dbErr(error, 'Não entrou no grupo agora.')); return }
   toast('Você entrou no grupo!', true); openGroup(id)
@@ -2021,17 +2101,42 @@ async function vGroup() {
     .select('*,profiles(username,avatar_url,vip_until,is_admin)').eq('group_id', id)
     .order('created_at', { ascending: false }).limit(80)
   const canMod = me && ['owner','moderator'].includes(me.role)
+  let liveSessions = [], groupRank = []
+  try {
+    const [{ data: live }, { data: rank }] = await Promise.all([
+      supabase.from('live_sessions').select('*,profiles(username,avatar_url)')
+        .eq('group_id', id).gte('updated_at', new Date(Date.now() - 2 * 3600e3).toISOString())
+        .order('updated_at', { ascending: false }),
+      supabase.rpc('group_ranking', { p_group_id: id })
+    ])
+    liveSessions = live || []; groupRank = rank || []
+  } catch {}
   return `${backBtn("go('community')")}
   <div class="pageHead"><span class="pageIcon">${icon('users', 26)}</span><h1>${esc(g.name)}</h1></div>
   <p class="pageSub">${esc(g.work || 'Comunidade')} · ${(members || []).length} membros${me ? ' · você é ' + (me.role === 'owner' ? 'dono' : me.role === 'moderator' ? 'moderador' : 'membro') : ''}</p>
-  <div class="row" style="gap:10px;margin:10px 0">
-    ${me ? `<button class="btn ghost small" onclick="leaveGroup('${g.id}')">Sair do grupo</button>` : `<button class="btn small" onclick="joinGroup('${g.id}')">Entrar no grupo</button>`}
+  <div class="row" style="gap:10px;margin:10px 0;flex-wrap:wrap">
+    ${me ? `<button class="btn small" onclick="startGroupLive('${g.id}')">${icon('play', 15)} Ler junto ao vivo</button>
+    <button class="btn ghost small" onclick="leaveGroup('${g.id}')">Sair do grupo</button>` : `<button class="btn small" onclick="joinGroup('${g.id}')">Entrar no grupo</button>`}
   </div>
+  ${liveSessions.length ? `<div class="sectionHead"><span class="sectionIcon">${icon('zap', 20)}</span><h2>Lendo ao vivo agora</h2></div>
+  ${liveSessions.map(sess => `<div class="panel liveCard row person">
+    <img class="avatar" style="width:48px;height:48px" src="${esc(avatarSrc(sess.profiles))}" alt=""/>
+    <b class="personName"><span class="uName">${esc(sess.manga_title || 'Leitura ao vivo')}</span>
+    <small class="muted" style="display:block">@${esc(sess.profiles?.username || 'leitor')} guia · capítulo ${(sess.chapter_index || 0) + 1} · página ${sess.page || 1}</small></b>
+    ${me ? `<button class="btn small" onclick="joinGroupLive('${sess.id}')">Entrar na sala</button>` : ''}</div>`).join('')}` : ''}
+  <div class="sectionHead"><span class="sectionIcon plain">${icon('trophy', 20)}</span><h2>Ranking do grupo</h2><span class="muted sectionNote">· mangás completos no mês</span></div>
+  ${groupRank.length ? groupRank.map((r, i) => `<div class="panel rankRow" style="margin:10px 0;padding:14px 16px">
+      <span class="rankPos">${['🥇','🥈','🥉'][i] || (i + 1) + 'º'}</span>
+      <img class="avatar" src="${esc(avatarSrc(r))}" alt=""/>
+      <div style="flex:1;min-width:0"><b><button class="linkBtn" onclick="openPublicProfile('${r.user_id}')">@${esc(r.username || 'leitor')}</button></b>
+      <p class="muted" style="margin:2px 0 0;font-size:14px">${r.mangas_completed || 0} mangás completos · ${r.chapters_completed || 0} capítulos no mês</p></div>
+    </div>`).join('') : '<p class="muted">Ninguém do grupo completou mangá neste mês ainda. Quem lê uma obra inteira estreia no topo.</p>'}
   <div class="sectionHead"><h2>Membros</h2></div>
   <div class="memberRow">${(members || []).map(m => `<button class="memberChip" onclick="openPublicProfile('${m.user_id}')">
     <img src="${esc(avatarSrc(m.profiles))}" alt=""/><span>@${esc(m.profiles?.username || 'leitor')}${m.role !== 'member' ? ` <small>${m.role === 'owner' ? 'dono' : 'mod'}</small>` : ''}</span></button>`).join('')}</div>
   <div class="sectionHead"><h2>Chat do grupo</h2></div>
-  ${me ? `<div class="panel"><textarea id="groupMsg" placeholder="Mensagem pro grupo... (Aura Guard ativo)"></textarea><br>
+  ${me ? `<div class="panel"><textarea id="groupMsg" placeholder="Mensagem pro grupo... (Aura Guard ativo)"></textarea>
+    <label class="spoilerToggle"><input type="checkbox" id="groupSpoiler"/> <span>Contém spoiler — esconder até tocar</span></label><br>
     <button class="btn" onclick="sendGroupMsg('${g.id}')">Enviar</button></div>`
     : '<p class="muted">Entra no grupo pra conversar.</p>'}
   ${(msgs || []).map(m => `<div class="panel groupMsg">
@@ -2042,12 +2147,15 @@ async function vGroup() {
       <div class="sp"></div>
       ${m.user_id !== user.id ? `<button class="linkBtn" onclick="reportMsg('${m.id}','${g.id}')">Denunciar</button>` : ''}
       ${(m.user_id === user.id || canMod) ? `<button class="linkBtn" onclick="deleteGroupMsg('${m.id}')">Apagar</button>` : ''}
-    </div><p>${esc(m.body)}</p></div>`).join('') || '<p class="muted">Sem mensagens ainda. Puxa o assunto, leitor.</p>'}`
+    </div>${spoilerHtml(m.body, m.is_spoiler)}</div>`).join('') || '<p class="muted">Sem mensagens ainda. Puxa o assunto, leitor.</p>'}`
 }
 window.sendGroupMsg = async id => {
   const body = $('#groupMsg').value.trim(); if (!body) return
   if (!await guardCheck(body, 'grupo')) return
-  const { error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body })
+  const is_spoiler = !!$('#groupSpoiler')?.checked || /^\s*spoiler\b/i.test(body)
+  let { error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body, is_spoiler })
+  if (error && /is_spoiler|column/i.test(error.message || ''))
+    ({ error } = await supabase.from('group_messages').insert({ group_id: id, user_id: user.id, body }))
   if (error) { toast(/silenciado|muted|proibido|guard/i.test(error.message) ? 'Aura Guard: você está silenciado ou a mensagem foi bloqueada.' : dbErr(error, 'Não enviou agora.')); return }
   render()
 }
@@ -2080,12 +2188,218 @@ window.confirmAge = async () => {
   profile.birth_date = birth; toast('Idade confirmada!', true); render()
 }
 
+// ---------- Desafio semanal + medalha exclusiva ----------
+const WEEKLY_GOALS = [
+  { metric: 'chapters', goal: 30, label: 'capítulos concluídos', title: 'Maratona da semana' },
+  { metric: 'pages', goal: 600, label: 'páginas validadas', title: 'Olho de águia' },
+  { metric: 'mangas', goal: 2, label: 'mangás completos', title: 'Fecha a obra' },
+  { metric: 'chapters', goal: 50, label: 'capítulos concluídos', title: 'Sem pausa' },
+  { metric: 'pages', goal: 1000, label: 'páginas validadas', title: 'Aura crescente' },
+  { metric: 'mangas', goal: 3, label: 'mangás completos', title: 'Trinca lendária' }
+]
+function weekInfo(now = new Date()) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0)
+  const dow = (d.getDay() + 6) % 7 // segunda = 0
+  const monday = new Date(d); monday.setDate(d.getDate() - dow)
+  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 7)
+  const jan1 = new Date(monday.getFullYear(), 0, 1)
+  const week = Math.ceil((((monday - jan1) / 864e5) + jan1.getDay() + 1) / 7)
+  const key = `${monday.getFullYear()}-W${String(week).padStart(2, '0')}`
+  return { monday, sunday, week, key }
+}
+function weeklyChallenge() {
+  const { monday, sunday, week, key } = weekInfo()
+  const def = WEEKLY_GOALS[week % WEEKLY_GOALS.length]
+  const character = CHARACTERS[(week * 7) % CHARACTERS.length]
+  return { ...def, monday, sunday, week, key, character,
+    medalName: `Exclusiva da semana ${week} — ${character.name}`,
+    daysLeft: Math.max(0, Math.ceil((sunday - Date.now()) / 864e5)) }
+}
+async function weeklyProgress(ch) {
+  const since = ch.monday.toISOString()
+  const table = ch.metric === 'pages' ? 'page_views' : ch.metric === 'chapters' ? 'chapter_reads' : 'manga_completions'
+  const dateCol = ch.metric === 'pages' ? 'created_at' : 'completed_at'
+  try {
+    const { count } = await supabase.from(table).select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id).gte(dateCol, since)
+    return count || 0
+  } catch { return 0 }
+}
+async function weeklyChallengeHtml() {
+  if (!user || !supabase) return ''
+  const ch = weeklyChallenge()
+  const [progress, claimR] = await Promise.all([
+    weeklyProgress(ch),
+    supabase.from('weekly_challenge_claims').select('id').eq('user_id', user.id).eq('week_key', ch.key).maybeSingle()
+      .then(r => r, () => ({ data: null }))
+  ])
+  const claimed = !!claimR?.data
+  const done = progress >= ch.goal
+  const pct = Math.min(100, Math.round(progress / ch.goal * 100))
+  const art = CHARACTER_IMAGES[ch.character.name] || WORK_COVERS[ch.character.work] || '/logo.webp'
+  return `<section class="panel weeklyCard">
+    <img class="weeklyArt" src="${esc(imgSrc(art))}" alt="${esc(ch.character.name)}" onerror="this.src='/logo.webp'"/>
+    <div style="flex:1;min-width:0">
+      <p class="weeklyKicker">${icon('zap', 14)} Desafio semanal · termina em ${ch.daysLeft} ${ch.daysLeft === 1 ? 'dia' : 'dias'}</p>
+      <h2 style="margin:4px 0">${esc(ch.title)}</h2>
+      <p class="muted" style="margin:2px 0">${ch.goal} ${esc(ch.label)} até domingo e ganha a medalha exclusiva de <b style="color:#fff">${esc(ch.character.name)}</b> (${esc(ch.character.work)}). Só conta leitura validada, sem pular página.</p>
+      <div class="medalBar" style="margin:12px 0 6px"><i style="width:${pct}%"></i></div>
+      <small class="muted">${Math.min(progress, ch.goal)}/${ch.goal} ${esc(ch.label)} · ${pct}%</small>
+      <div style="margin-top:12px">${claimed
+        ? '<span class="badge">MEDALHA EXCLUSIVA CONQUISTADA</span>'
+        : done ? `<button class="btn small" onclick="claimWeeklyMedal()">Resgatar medalha exclusiva</button>`
+        : `<button class="btn small ghost" onclick="go('search')">Ler pra completar</button>`}</div>
+    </div></section>`
+}
+window.claimWeeklyMedal = async () => {
+  const ch = weeklyChallenge()
+  const progress = await weeklyProgress(ch)
+  if (progress < ch.goal) { toast(`Ainda falta: ${progress}/${ch.goal} ${ch.label}.`); return }
+  const { error } = await supabase.from('weekly_challenge_claims').insert({
+    user_id: user.id, week_key: ch.key, medal_name: ch.medalName,
+    character: ch.character.name, work: ch.character.work, goal: ch.goal, progress
+  })
+  if (error && !/duplicate|unique/i.test(error.message || '')) {
+    toast(dbErr(error, 'Não resgatou agora. O dono precisa rodar a atualização do banco.')); return
+  }
+  try {
+    await supabase.from('notifications').insert({ user_id: user.id,
+      title: 'Medalha exclusiva da semana!', body: `Você conquistou: ${ch.medalName}. Ela fica na tua vitrine.` })
+  } catch {}
+  await auraAlert('Medalha exclusiva!', `${ch.medalName} entrou pra tua coleção. Semana que vem tem outra.`)
+  render()
+}
+
+// ---------- Notificação de capítulo novo de favorito ----------
+window.checkNewChapters = async (manual = false) => {
+  if (!user || !supabase) return 0
+  if (!prefs.get('notif-newchapters', true) && !manual) return 0
+  const lastCheck = Number(localStorage.getItem('aura-newchap-check') || 0)
+  if (!manual && Date.now() - lastCheck < 6 * 3600e3) return 0
+  localStorage.setItem('aura-newchap-check', String(Date.now()))
+  const favs = await db.favs()
+  if (!favs.length) { if (manual) toast('Sem favoritos pra verificar.'); return 0 }
+  const seen = JSON.parse(localStorage.getItem('aura-fav-seen-' + user.id) || '{}')
+  let found = 0
+  for (let i = 0; i < favs.length; i += 50) {
+    const batch = favs.slice(i, i + 50)
+    const params = new URLSearchParams({ limit: '50' })
+    for (const f of batch) params.append('ids[]', f.manga_id)
+    let list = []
+    try { list = (await md('/manga?' + params.toString())).data || [] } catch { continue }
+    for (const m of list) {
+      const latestId = m.attributes?.latestUploadedChapter
+      if (!latestId) continue
+      const prev = seen[m.id]
+      seen[m.id] = latestId
+      if (!prev || prev === latestId) continue // primeira vez só marca a base
+      let num = ''
+      try {
+        const cj = await md(`/chapter/${latestId}`)
+        num = cj.data?.attributes?.chapter || ''
+      } catch {}
+      const title = batch.find(f => f.manga_id === m.id)?.manga_title || titleOf(m)
+      found++
+      try {
+        await supabase.from('notifications').insert({ user_id: user.id,
+          title: 'Capítulo novo!', body: `${title}${num ? ' — capítulo ' + num : ''} acabou de sair. Bora ler!` })
+      } catch {}
+      toast(`Capítulo novo de ${title}${num ? ' · cap. ' + num : ''}!`, true)
+    }
+  }
+  localStorage.setItem('aura-fav-seen-' + user.id, JSON.stringify(seen))
+  if (manual && !found) toast('Nenhum capítulo novo nos favoritos por enquanto.', true)
+  if (found && view === 'notifications') render()
+  return found
+}
+
+// ---------- Modo offline VIP (cache só neste aparelho, sem exportar) ----------
+const offlineDb = () => new Promise((resolve, reject) => {
+  const req = indexedDB.open('aura-reader-offline', 1)
+  req.onupgradeneeded = () => req.result.createObjectStore('chapters', { keyPath: 'key' })
+  req.onsuccess = () => resolve(req.result)
+  req.onerror = () => reject(req.error)
+})
+const idbReq = (mode, fn) => offlineDb().then(db => new Promise((resolve, reject) => {
+  const tx = db.transaction('chapters', mode)
+  const req = fn(tx.objectStore('chapters'))
+  req.onsuccess = () => resolve(req.result)
+  req.onerror = () => reject(req.error)
+}))
+const offlineList = async () => (await idbReq('readonly', st => st.getAll()) || [])
+  .map(({ blobs, ...meta }) => meta)
+  .sort((a, b) => (b.downloaded_at || 0) - (a.downloaded_at || 0))
+window.downloadChapter = async i => {
+  if (!isVip() && !isAdmin()) {
+    await auraAlert('Modo offline é VIP', 'Baixar capítulo pra ler sem internet é do VIP. Assina e ativa na hora pelo Pix.')
+    closeReader(); go('vip'); return
+  }
+  const chapter = chapters[i] || readerState?.chapter
+  if (!chapter || !currentManga) return
+  toast('Baixando capítulo pra ler offline...')
+  try {
+    const { pages } = readerState && readerState.index === i
+      ? { pages: readerState.pages } : await fetchChapterPages(chapter)
+    const blobs = []
+    let bytes = 0
+    for (let n = 0; n < pages.length; n++) {
+      let blob = null
+      for (const src of [pages[n].src, pages[n].fallback].filter(Boolean)) {
+        try {
+          const r = await fetch(src)
+          if (r.ok) { blob = await r.blob(); break }
+        } catch {}
+      }
+      if (!blob) throw new Error('pagina-' + (n + 1))
+      blobs.push(blob); bytes += blob.size
+      if ((n + 1) % 10 === 0) toast(`Baixando... ${n + 1}/${pages.length} páginas`)
+    }
+    const key = currentManga.id + ':' + chapter.id
+    await idbReq('readwrite', st => st.put({
+      key, manga_id: currentManga.id, manga_title: titleOf(currentManga),
+      cover_url: coverUrl(currentManga), chapter_id: chapter.id,
+      chapter_number: String(chapter.attributes.chapter ?? i + 1),
+      pages: blobs.length, bytes, blobs, downloaded_at: Date.now()
+    }))
+    toast(`Capítulo ${chapter.attributes.chapter ?? i + 1} baixado! Lê offline na Biblioteca.`, true)
+  } catch (e) {
+    console.warn('[AuraReader] offline', e)
+    toast('Não baixou agora. Confere a internet e tenta de novo.')
+  }
+}
+window.openOffline = async key => {
+  if (!isVip() && !isAdmin()) { await auraAlert('Modo offline é VIP', 'Ler capítulo baixado é do VIP.'); go('vip'); return }
+  const rec = await idbReq('readonly', st => st.get(key))
+  if (!rec) { toast('Esse download não está mais no aparelho.'); render(); return }
+  currentManga = { id: rec.manga_id, attributes: { title: { 'pt-br': rec.manga_title }, originalLanguage: 'ja' }, relationships: [] }
+  const chapter = { id: rec.chapter_id, attributes: { chapter: rec.chapter_number, translatedLanguage: 'pt-br' } }
+  chapters = [chapter]
+  document.querySelector('#reader')?.remove()
+  document.body.insertAdjacentHTML('beforeend', `<div class="reader" id="reader"></div>`)
+  document.body.style.overflow = 'hidden'
+  readerState = {
+    index: 0, chapter, version: chapter,
+    pages: rec.blobs.map(b => { const u = URL.createObjectURL(b); return { src: u, fallback: u, direct: u } }),
+    page: 1, mode: prefs.get('readerMode', 'scroll'),
+    brightness: prefs.get('brightness', 100), totalPages: rec.blobs.length, offline: true
+  }
+  renderReader()
+  observePages(0, chapter)
+  toast('Lendo offline, sem gastar internet.', true)
+}
+window.deleteOffline = async key => {
+  if (!await auraConfirm('Apagar download?', 'O capítulo sai deste aparelho. Dá pra baixar de novo depois.', 'Apagar')) return
+  await idbReq('readwrite', st => st.delete(key))
+  toast('Download apagado.', true); render()
+}
+
+
 // ---------- Boot ----------
 async function boot() {
   if (!supabase) { render(); return }
   const { data } = await supabase.auth.getSession()
   user = data.session?.user || null
-  if (user) await loadProfile()
+  if (user) { await loadProfile(); checkNewChapters().catch(() => {}) }
   supabase.auth.onAuthStateChange(async (_e, session) => { user = session?.user || null; if (user) await loadProfile(); render() })
   render()
 }
